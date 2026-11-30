@@ -1,0 +1,7 @@
+Hill_Enhancer_9000/tools/
+Hill_Enhancer_9000/dist/
+Hill_Enhancer_9000/build_out/
+Hill_Enhancer_9000/build_tmp/
+Hill_Enhancer_9000/_download_tmp/
+__pycache__/
+*.pyc
