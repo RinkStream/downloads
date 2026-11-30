@@ -1,0 +1,39 @@
+name: Build VHS Enhancer (Windows)
+
+on:
+  push:
+    paths:
+      - "VHS_Enhancer/**"
+      - ".github/workflows/build-windows.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: VHS_Enhancer
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: Smoke test (engine on a generated interlaced clip)
+        shell: pwsh
+        run: |
+          $t = "$env:RUNNER_TEMP\smoke"
+          New-Item -ItemType Directory -Force -Path $t | Out-Null
+          & "dist\VHS Enhancer\tools\ffmpeg.exe" -hide_banner -loglevel error -f lavfi -i "testsrc2=size=720x480:rate=60000/1001,noise=alls=30:allf=t" -f lavfi -i "sine" -t 4 -vf "interlace,setdar=4/3" -c:v mpeg2video -b:v 6M -flags +ilme+ildct -c:a ac3 -f vob "$t\VTS_01_1.VOB"
+          $env:PATH = "$PWD\dist\VHS Enhancer\tools;$env:PATH"
+          python tests\smoke_test.py "$t"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VHS-Enhancer-Windows
+          path: VHS_Enhancer/dist/VHS Enhancer/

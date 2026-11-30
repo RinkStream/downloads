@@ -1,0 +1,7 @@
+VHS_Enhancer/tools/
+VHS_Enhancer/dist/
+VHS_Enhancer/build_out/
+VHS_Enhancer/build_tmp/
+VHS_Enhancer/_download_tmp/
+__pycache__/
+*.pyc
