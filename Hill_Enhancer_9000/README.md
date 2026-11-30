@@ -1,4 +1,4 @@
-# VHS Enhancer
+# Hill Enhancer 9000
 
 A simple Windows program that restores old home videos that went
 **VHS tape → DVD → computer**. It makes them sharper, cleaner, more colourful
@@ -13,7 +13,7 @@ and smoother, and saves them as modern HD MP4 files that play everywhere
 
 ## How to use it
 
-1. Double-click **`VHS Enhancer.exe`**.
+1. Double-click **`Hill Enhancer 9000.exe`**.
 2. Click **Select Folder...** and choose the folder that holds the videos.
    Every video in it (and its subfolders) is listed.
 3. Tick the videos you want (or use **Select All**). By default all are ticked.
@@ -100,25 +100,25 @@ FLV, TS/M2TS/MTS, MOD/TOD, DV, 3GP, WebM, OGV, RM/RMVB, VRO (DVD-recorder) and m
 
 ### Option A: download a ready build (easiest)
 Every push to this repository builds the Windows program automatically with
-GitHub Actions (**Actions** tab → *Build VHS Enhancer (Windows)* → latest run →
-**Artifacts** → `VHS-Enhancer-Windows`). Unzip it anywhere and run
-`VHS Enhancer.exe`. FFmpeg and Real-ESRGAN are already included in the `tools` folder.
+GitHub Actions (**Actions** tab → *Build Hill Enhancer 9000 (Windows)* → latest run →
+**Artifacts** → `Hill-Enhancer-9000-Windows`). Unzip it anywhere and run
+`Hill Enhancer 9000.exe`. FFmpeg and Real-ESRGAN are already included in the `tools` folder.
 
 ### Option B: build it yourself on Windows
 1. Install Python 3.9+ from <https://python.org>. Tick **"Add python.exe to PATH"**.
 2. Double-click **`build.bat`**. It downloads FFmpeg and Real-ESRGAN into `tools\`,
-   builds the exe with PyInstaller and creates `dist\VHS Enhancer\` and
-   `dist\VHS-Enhancer-Windows.zip`.
+   builds the exe with PyInstaller and creates `dist\Hill Enhancer 9000\` and
+   `dist\Hill-Enhancer-9000-Windows.zip`.
    Use `build.bat -NoAI` to leave out Real-ESRGAN (smaller download).
 
 ### Option C: run from source
 Double-click `run_from_source.bat` (downloads FFmpeg the first time), or run
-`python vhs_enhancer.py` with `ffmpeg`/`ffprobe` on your PATH or in `tools\`.
+`python hill_enhancer_9000.py` with `ffmpeg`/`ffprobe` on your PATH or in `tools\`.
 
 ### Files
 | File | Purpose |
 |---|---|
-| `vhs_enhancer.py` | The window (Tkinter GUI) |
+| `hill_enhancer_9000.py` | The window (Tkinter GUI) |
 | `enhancer_core.py` | Scanning, analysis, filter settings, safe file handling, FFmpeg/AI pipeline |
 | `get_tools.ps1` | Downloads FFmpeg and Real-ESRGAN into `tools\` |
 | `build.ps1` / `build.bat` | Builds the Windows package |

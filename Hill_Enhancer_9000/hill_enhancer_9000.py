@@ -1,5 +1,5 @@
 """
-VHS Enhancer - simple Windows GUI for restoring home videos that went
+Hill Enhancer 9000 - simple Windows GUI for restoring home videos that went
 VHS tape -> DVD -> computer.
 
 Your original files are NEVER modified, moved or deleted.  Enhanced copies
@@ -23,7 +23,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import enhancer_core as core
 
-APP_NAME = "VHS Enhancer"
+APP_NAME = "Hill Enhancer 9000"
 APP_VERSION = "1.0"
 CHECK_ON, CHECK_OFF = "☑", "☐"
 

@@ -1,4 +1,4 @@
-# Downloads the helper programs VHS Enhancer uses into the "tools" folder:
+# Downloads the helper programs Hill Enhancer 9000 uses into the "tools" folder:
 #   - FFmpeg / FFprobe  (required - does all the video processing)
 #   - Real-ESRGAN       (optional - AI upscaling, needs a Vulkan-capable graphics card)
 #

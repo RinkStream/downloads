@@ -1,7 +1,7 @@
-VHS_Enhancer/tools/
-VHS_Enhancer/dist/
-VHS_Enhancer/build_out/
-VHS_Enhancer/build_tmp/
-VHS_Enhancer/_download_tmp/
+Hill_Enhancer_9000/tools/
+Hill_Enhancer_9000/dist/
+Hill_Enhancer_9000/build_out/
+Hill_Enhancer_9000/build_tmp/
+Hill_Enhancer_9000/_download_tmp/
 __pycache__/
 *.pyc

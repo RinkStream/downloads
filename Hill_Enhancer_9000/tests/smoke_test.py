@@ -1,5 +1,5 @@
 """
-Smoke + safety test for the VHS Enhancer engine.
+Smoke + safety test for the Hill Enhancer 9000 engine.
 
     python tests/smoke_test.py <folder containing at least one video>
 

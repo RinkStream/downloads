@@ -1,5 +1,5 @@
 """
-VHS Enhancer - processing engine.
+Hill Enhancer 9000 - processing engine.
 
 Everything that touches files lives here.  SAFETY RULES (enforced in code):
 
@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Callable, List, Optional
 
 OUTPUT_FOLDER_NAME = "New Enhanced Versions"
-WORK_PREFIX = ".vhs_enhancer_work_"
+WORK_PREFIX = ".hill_enhancer_work_"
 PARTIAL_TAG = ".partial"
 
 # Every container a VHS->DVD->PC rip is likely to end up in (and then some).
