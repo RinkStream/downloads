@@ -7,6 +7,9 @@ on:
       - ".github/workflows/build-windows.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write   # needed to publish the download (GitHub Release)
+
 jobs:
   build:
     runs-on: windows-latest
@@ -37,3 +40,16 @@ jobs:
         with:
           name: Hill-Enhancer-9000-Windows
           path: Hill_Enhancer_9000/dist/Hill Enhancer 9000/
+
+      # Publish a public download whenever main is updated. The link
+      # https://github.com/RinkStream/downloads/releases/latest/download/Hill-Enhancer-9000-Windows.zip
+      # always points at the newest version.
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v1.0.${{ github.run_number }}"
+          $notes = "Download **Hill-Enhancer-9000-Windows.zip** below, unzip it anywhere, and double-click **Hill Enhancer 9000.exe**.`n`nIf Windows shows 'Windows protected your PC', click **More info** then **Run anyway** (the program isn't code-signed)."
+          gh release create $tag "dist/Hill-Enhancer-9000-Windows.zip" --repo "${{ github.repository }}" --title "Hill Enhancer 9000 ($tag)" --notes $notes --latest
