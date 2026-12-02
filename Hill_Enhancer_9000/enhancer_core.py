@@ -57,6 +57,10 @@ IS_WINDOWS = os.name == "nt"
 _CREATE_NO_WINDOW = 0x08000000
 _BELOW_NORMAL_PRIORITY = 0x00004000
 
+# MPEG program streams (.mpg/.vob) often only reveal their audio stream or picture size
+# some way into the file, so look further than ffmpeg's default before deciding.
+PROBE_ARGS = ["-probesize", "50M", "-analyzeduration", "100M"]
+
 VTS_RE = re.compile(r"^VTS_(\d\d)_(\d)\.VOB$", re.IGNORECASE)
 
 
@@ -261,7 +265,7 @@ def _frac(s, default=None) -> Optional[Fraction]:
 
 
 def probe(tools: Tools, item: VideoItem) -> MediaInfo:
-    cmd = [tools.ffprobe, "-v", "error", "-print_format", "json",
+    cmd = [tools.ffprobe, "-v", "error", *PROBE_ARGS, "-print_format", "json",
            "-show_streams", "-show_format", item.input_spec]
     raw = _run_capture(cmd, timeout=180)
     try:
@@ -311,6 +315,11 @@ def probe(tools: Tools, item: VideoItem) -> MediaInfo:
         if total > 0:
             dur = total
 
+    if not _duration_plausible(dur, item.size):
+        measured = _measure_duration(tools, item, fps)
+        if measured > 0:
+            dur = measured
+
     return MediaInfo(
         width=w, height=h, dar=dar, fps=fps, duration=max(dur, 0.0),
         field_order=v.get("field_order", "unknown"),
@@ -320,10 +329,37 @@ def probe(tools: Tools, item: VideoItem) -> MediaInfo:
     )
 
 
+def _duration_plausible(dur: float, size: int) -> bool:
+    """
+    .mpg files from DVD recorders / capture cards often contain timestamp jumps
+    (e.g. two recordings joined together), which makes ffprobe report a length
+    of hours for a few minutes of video.  Even a low-quality VCD uses about
+    1.1 Mbit/s, so a length implying less than 0.25 Mbit/s is not real.
+    """
+    if dur <= 0 or dur > 48 * 3600:
+        return False
+    if size > 0 and size * 8 / dur < 250_000:
+        return False
+    return True
+
+
+def _measure_duration(tools: Tools, item: VideoItem, fps: Fraction) -> float:
+    """Count the video frames (fast - no decoding) to get the true length."""
+    cmd = [tools.ffprobe, "-v", "error", *PROBE_ARGS, "-select_streams", "v:0",
+           "-count_packets", "-show_entries", "stream=nb_read_packets",
+           "-of", "default=nw=1:nk=1", item.input_spec]
+    try:
+        out = _run_capture(cmd, timeout=1800)
+        frames = int(out.strip().splitlines()[-1])
+        return frames / float(fps) if frames > 0 else 0.0
+    except (ValueError, IndexError, subprocess.SubprocessError, OSError):
+        return 0.0
+
+
 def detect_interlace(tools: Tools, item: VideoItem, info: MediaInfo):
     """Return (is_interlaced, parity) where parity is 'tff', 'bff' or 'auto'."""
     start = max(0.0, info.duration * 0.15) if info.duration > 60 else 0
-    cmd = [tools.ffmpeg, "-hide_banner", "-nostdin", "-ss", f"{start:.2f}",
+    cmd = [tools.ffmpeg, "-hide_banner", "-nostdin", *PROBE_ARGS, "-ss", f"{start:.2f}",
            "-i", item.input_spec, "-map", "0:v:0", "-frames:v", "500",
            "-vf", "idet", "-an", "-f", "null", "-"]
     try:
@@ -741,7 +777,9 @@ class Enhancer:
             else:
                 self._run_ffmpeg(item, info, plan, s, partial, progress, start, preview_seconds)
             self._check()
-            self._verify_output(partial, info, preview_seconds)
+            warning = self._verify_output(partial, info, preview_seconds)
+            if warning:
+                self.log("  WARNING: " + warning)
             # Final, atomic-ish rename - only if the name is still free.
             final = unique_output_path(out_dir, stem)
             check_safe_target(final, out_root, item.sources)
@@ -753,8 +791,12 @@ class Enhancer:
             if work:
                 safe_remove_own_temp(work, out_root)
 
-    def _verify_output(self, path: Path, info: MediaInfo, preview: float):
-        """Make sure the new file really is a playable, complete video."""
+    def _verify_output(self, path: Path, info: MediaInfo, preview: float) -> Optional[str]:
+        """
+        Make sure the new file really is a playable video (raises if not).
+        Returns a warning text if it looks shorter than expected - the file is
+        still kept, because the source's reported length can be wrong.
+        """
         if not path.exists() or path.stat().st_size < 1024:
             raise RuntimeError("Processing finished but produced no output.")
         out = _run_capture([self.tools.ffprobe, "-v", "error", "-show_entries",
@@ -774,12 +816,14 @@ class Enhancer:
             dur = 0
         expected = preview or info.duration
         if expected > 10 and dur < expected * 0.9:
-            raise RuntimeError(f"The new file is shorter than expected ({fmt_duration(dur)} vs "
-                               f"{fmt_duration(expected)}) - the source may be damaged.")
+            return (f"the new file is {fmt_duration(dur)} long but the original reported "
+                    f"{fmt_duration(expected)}. The original may be damaged or have a timestamp "
+                    "jump - please check the end of the new file.")
+        return None
 
     # -- plain ffmpeg path ----------------------------------------------- #
     def _input_args(self, item: VideoItem, start: float, dur: float) -> List[str]:
-        a = ["-fflags", "+genpts+discardcorrupt"]
+        a = ["-fflags", "+genpts+discardcorrupt", *PROBE_ARGS]
         if start > 0:
             a += ["-ss", f"{start:.3f}"]
         if dur:
