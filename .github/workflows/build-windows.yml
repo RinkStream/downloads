@@ -35,6 +35,7 @@ jobs:
           & "dist\Hill Enhancer 9000\tools\ffmpeg.exe" -hide_banner -loglevel error -f lavfi -i "testsrc2=size=720x480:rate=60000/1001,noise=alls=30:allf=t" -f lavfi -i "sine" -t 4 -vf "interlace,setdar=4/3" -c:v mpeg2video -b:v 6M -flags +ilme+ildct -c:a ac3 -f vob "$t\VTS_01_1.VOB"
           $env:PATH = "$PWD\dist\Hill Enhancer 9000\tools;$env:PATH"
           python tests\smoke_test.py "$t"
+          python tests\mpg_test.py "$env:RUNNER_TEMP\mpg"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -50,6 +51,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "v1.0.${{ github.run_number }}"
+          $tag = "v1.1.${{ github.run_number }}"
           $notes = "Download **Hill-Enhancer-9000-Windows.zip** below, unzip it anywhere, and double-click **Hill Enhancer 9000.exe**.`n`nIf Windows shows 'Windows protected your PC', click **More info** then **Run anyway** (the program isn't code-signed)."
           gh release create $tag "dist/Hill-Enhancer-9000-Windows.zip" --repo "${{ github.repository }}" --title "Hill Enhancer 9000 ($tag)" --notes $notes --latest

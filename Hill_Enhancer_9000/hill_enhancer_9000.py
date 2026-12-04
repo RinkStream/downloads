@@ -24,7 +24,7 @@ from tkinter import filedialog, messagebox, ttk
 import enhancer_core as core
 
 APP_NAME = "Hill Enhancer 9000"
-APP_VERSION = "1.0"
+APP_VERSION = "1.1"
 CHECK_ON, CHECK_OFF = "☑", "☐"
 
 
