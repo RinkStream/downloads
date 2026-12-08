@@ -115,7 +115,7 @@ fun AddScreen(vm: AppViewModel, sharedUrl: String?, onClose: () -> Unit, onSaved
         delay(450)
         suggesting = true
         val found = runCatching { vm.repo.suggest(text) }.getOrDefault(emptyList())
-        if (query.trim() == text) suggestions = found
+        if (query.trim() == text && query != settled) suggestions = found
         suggesting = false
     }
 

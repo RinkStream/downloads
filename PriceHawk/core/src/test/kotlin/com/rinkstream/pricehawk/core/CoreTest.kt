@@ -363,6 +363,8 @@ class SuggestionsTest {
             l("Ninja ES601 Accessories Kit"),
             l("Ninja Luxe Café Premier Series Espresso Machine", "ES601C"),
             l("Toaster"),
+            l("Refurbished (Excellent) - Ninja Luxe Café", "ES601C"),
+            l("Ninja Luxe Café Essential Series, ES501C", "ES501C"),
         ), typed)
         kotlin.test.assertEquals(listOf("Ninja Luxe Café Premier Series Espresso Machine"), r.map { it.title })
     }

@@ -1,6 +1,7 @@
 package com.rinkstream.pricehawk.core
 
 import com.rinkstream.pricehawk.core.model.Listing
+import com.rinkstream.pricehawk.core.model.TrackedItem
 import com.rinkstream.pricehawk.core.sources.BestBuyCaSource
 import com.rinkstream.pricehawk.core.sources.ShopifySource
 import com.rinkstream.pricehawk.core.sources.SourceContext
@@ -47,6 +48,7 @@ object Suggestions {
         val others = rank(shopify.awaitAll().flatten(), typed)
         val all = bb.map { it.copy(modelNumber = bbModels[it.url] ?: it.modelNumber) } + others
         all.map { l -> Suggestion(l.title, l.modelNumber ?: modelIn(l.title, typed), l.imageUrl, l.price, l.retailer) }
+            .distinctBy { it.title.lowercase().filter(Char::isLetterOrDigit) }
             .distinctBy { (it.model ?: it.title).lowercase().filter(Char::isLetterOrDigit) }
             .take(MAX)
     }
@@ -54,10 +56,19 @@ object Suggestions {
     /** Keeps results that fit what was typed (the last word may be half typed) and aren't accessories. */
     fun rank(listings: List<Listing>, typed: List<String>): List<Listing> {
         val typedSet = typed.toSet()
+        val excludes = TrackedItem.DEFAULT_EXCLUDES.map { Text.tokens(it) }
+            .filter { phrase -> phrase.none { it in typedSet } }
         return listings.mapNotNull { l ->
-            val toks = Text.tokens(l.title) + Text.tokens(l.modelNumber.orEmpty())
-            if (Accessories.looksLikeAccessory(Text.tokens(l.title), typedSet)) return@mapNotNull null
-            val hits = typed.count { t -> toks.any { it.startsWith(t) || (t.length >= 4 && it.contains(t)) } }
+            val titleToks = Text.tokens(l.title)
+            val toks = titleToks + Text.tokens(l.modelNumber.orEmpty())
+            if (Accessories.looksLikeAccessory(titleToks, typedSet)) return@mapNotNull null
+            // Skip refurbished, open-box and used units: pick the product, not an offer.
+            if (excludes.any { phrase -> titleToks.windowed(phrase.size).any { it == phrase } }) return@mapNotNull null
+            val joined = HashSet(toks).apply { for (i in 0 until toks.size - 1) add(toks[i] + toks[i + 1]) }
+            fun found(t: String) = joined.any { it.startsWith(t) || (t.length >= 4 && it.contains(t)) }
+            // Every model-number word typed must be there; ES601C is not ES501C.
+            if (typed.any { t -> t.any(Char::isDigit) && !found(t) }) return@mapNotNull null
+            val hits = typed.count(::found)
             if (hits * 2 < typed.size) return@mapNotNull null
             l to hits
         }.sortedByDescending { it.second }.map { it.first }
