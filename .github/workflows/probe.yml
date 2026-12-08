@@ -7,22 +7,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          UA="Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-          probe() { code=$(curl -s -L -m 20 -A "$UA" -H "Accept-Language: en-CA" -o /tmp/b -w '%{http_code}' "$1"); echo "=== $code $(wc -c </tmp/b) $1"; head -c ${2:-400} /tmp/b | tr '\n' ' '; echo; }
           set +e
-          for d in www.canadacomputers.com www.bestbuy.ca www.leons.ca www.cabelas.ca www.sportchek.ca www.hudsonsbay.com www.lowes.ca www.princessauto.com www.kitchenstuffplus.com www.cabinetkitchen.ca www.thekitchenstore.ca www.pc-canada.com www.dell.com; do probe "https://$d/search/suggest.json?q=ninja&resources%5Btype%5D=product&resources%5Blimit%5D=3" 250; done
-          probe "https://www.thebrick.com/search/suggest.json?q=ninja%20es601c&resources%5Btype%5D=product" 3000
-          probe "https://www.walmart.ca/en/search?q=ninja%20es601c" 300
-          probe "https://www.costco.ca/CatalogSearch?keyword=ninja" 200
-          probe "https://www.canadiantire.ca/en/search-results.html?q=ninja" 200
-          probe "https://www.homedepot.ca/search?q=ninja" 200
-          probe "https://www.visions.ca/catalogsearch/result?q=ninja" 200
-          probe "https://www.londondrugs.com/search/?q=ninja" 200
-          probe "https://forums.redflagdeals.com/feed/forum/9" 600
-          probe "https://www.redflagdeals.com/" 100
-          probe "https://google.serper.dev/shopping" 200
-          probe "https://api.ebay.com/buy/browse/v1/item_summary/search?q=ninja" 200
-          probe "https://www.amazon.ca/s?k=ninja+es601c" 200
-          probe "https://www.newegg.ca/p/pl?d=14600k" 200
-          probe "https://www.canadacomputers.com/en/search?s=14600k" 100
-          curl -s -m 25 -A "$UA" "https://www.canadacomputers.com/en/search?s=14600k" | grep -oE '(https?:)?//[^"'"'"' ]*(api|ajax|search|algolia|klevu|searchspring|bloomreach|constructor)[^"'"'"' ]*' | sort -u | head -40
+          UA="Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+          curl -s -m 20 -A "$UA" "https://www.leons.ca/search/suggest.json?q=ninja%20coffee&resources%5Btype%5D=product&resources%5Blimit%5D=2" | python3 -c "import json,sys; d=json.load(sys.stdin); p=d['resources']['results']['products'][0]; p['body']=p.get('body','')[:80]; print(json.dumps(p)[:3000])"
+          echo ====COSTCO
+          curl -s -m 25 -A "$UA" -H "Accept-Language: en-CA" "https://www.costco.ca/CatalogSearch?keyword=ninja%20espresso" > /tmp/c.html; wc -c /tmp/c.html
+          python3 - <<'PY'
+          import re
+          s=open('/tmp/c.html',encoding='utf-8',errors='ignore').read()
+          for m in list(re.finditer(r'(?i)luxe', s))[:3]:
+              print('---', s[max(0,m.start()-700):m.start()+900].replace('\n',' '))
+          print('NEXT_DATA' , '__NEXT_DATA__' in s, 'ld+json', s.count('ld+json'))
+          for k in ['"price"','"listPrice"','"salePrice"','"offerPrice"','itemNumber','"pdpUrl"','productUrl']:
+              print(k, s.count(k))
+          PY
+          echo ====RFD
+          curl -s -m 20 -A "$UA" "https://forums.redflagdeals.com/feed/forum/9" | head -c 2500
