@@ -18,16 +18,26 @@ interface PriceSource {
 }
 
 object Sources {
+    /** Built-in sources, Canadian first. */
     val all: List<PriceSource> = listOf(
         BestBuyCaSource,
+        MemoryExpressSource,
         NeweggSource.CA,
         AmazonSource.CA,
-        MemoryExpressSource,
+    ) + ShopifySource.BUILT_IN + listOf(
+        EbaySource,
+        SerperShoppingSource.CA,
         GoogleShoppingSource.CA,
         AmazonSource.US,
         NeweggSource.US,
+        SerperShoppingSource.US,
         GoogleShoppingSource.US,
     )
+
+    /** Built-in sources plus the Shopify stores the user added. */
+    fun forSettings(settings: com.rinkstream.pricehawk.core.model.UserSettings): List<PriceSource> =
+        all + settings.extraShopifyStores.filter { it.isNotBlank() }.map { ShopifySource.custom(it) }
+            .filter { custom -> all.none { it.id == custom.id } }
 
     fun byId(id: String): PriceSource? = all.firstOrNull { it.id == id }
 }

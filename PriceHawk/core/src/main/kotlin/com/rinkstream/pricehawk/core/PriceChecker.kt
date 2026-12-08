@@ -1,6 +1,7 @@
 package com.rinkstream.pricehawk.core
 
 import com.rinkstream.pricehawk.core.model.Country
+import com.rinkstream.pricehawk.core.model.DealPost
 import com.rinkstream.pricehawk.core.model.FxRate
 import com.rinkstream.pricehawk.core.model.Listing
 import com.rinkstream.pricehawk.core.model.PricePoint
@@ -54,13 +55,20 @@ data class CheckResult(val item: TrackedItem, val alerts: List<Alert>)
 
 class PriceChecker(
     private val http: Http,
-    private val sources: List<PriceSource> = Sources.all,
+    /** Fixed sources (tests); normally the sources come from the user's settings. */
+    private val sources: List<PriceSource>? = null,
     private val perSourceTimeoutMs: Long = 45_000,
 ) {
     /** Searches every enabled store for the item and returns it updated with fresh listings and history. */
-    suspend fun check(item: TrackedItem, settings: UserSettings, usdCad: Double, now: Long = System.currentTimeMillis()): CheckResult {
+    suspend fun check(
+        item: TrackedItem,
+        settings: UserSettings,
+        usdCad: Double,
+        now: Long = System.currentTimeMillis(),
+        dealFeed: List<DealPost>? = null,
+    ): CheckResult {
         val ctx = SourceContext(http, settings)
-        val active = sources.filter {
+        val active = (sources ?: Sources.forSettings(settings)).filter {
             it.id !in settings.disabledSources && it.isConfigured(settings) &&
                 (item.includeUsSellers || it.country == Country.CA)
         }
@@ -99,8 +107,13 @@ class PriceChecker(
         val priced = filterListings(item, fresh + carried).map { calc.price(it, item) }
             .filter { item.minPriceCad == null || it.cost.itemCad >= item.minPriceCad }
         val sorted = dedupe(priced).sortedBy { it.totalCad }
-        val updated = item.copy(lastChecked = now, listings = sorted, errors = errors)
-        val point = PricePoint(now, updated.bestInStock?.totalCad, updated.bestInStock?.listing?.retailer, updated.cheapestAny?.totalCad)
+        val deals = if (dealFeed != null) RedFlagDeals.merge(item, dealFeed) else item.deals
+        val updated = item.copy(lastChecked = now, listings = sorted, errors = errors, deals = deals)
+        val byStore = sorted.filter { it.listing.stockStatus.buyable }
+            .groupBy { it.listing.retailer }.mapValues { (_, v) -> v.minOf { it.totalCad } }
+        val point = PricePoint(
+            now, updated.bestInStock?.totalCad, updated.bestInStock?.listing?.retailer, updated.cheapestAny?.totalCad, byStore,
+        )
         val result = updated.copy(history = (item.history + point).takeLast(MAX_HISTORY))
         return CheckResult(result, Alerts.evaluate(item, result, settings))
     }
@@ -112,7 +125,8 @@ class PriceChecker(
     }
 
     companion object {
-        const val MAX_HISTORY = 1000
+        const val MAX_HISTORY = 2000
+        private val AGGREGATORS = listOf("google_", "serper_")
         const val STALE_AFTER_MS = 48L * 3600 * 1000
 
         fun filterListings(item: TrackedItem, listings: List<Listing>): List<Listing> {
@@ -134,9 +148,11 @@ class PriceChecker(
         /** The same offer can come from a store directly and via Google Shopping; keep one. */
         fun dedupe(listings: List<PricedListing>): List<PricedListing> {
             val byUrl = listings.distinctBy { it.listing.url }
-            val direct = byUrl.filter { !it.listing.sourceId.startsWith("google_") }
-            val directKeys = direct.map { key(it.listing) }.toSet()
-            return direct + byUrl.filter { it.listing.sourceId.startsWith("google_") && key(it.listing) !in directKeys }
+            fun aggregated(l: PricedListing) = AGGREGATORS.any { l.listing.sourceId.startsWith(it) }
+            val direct = byUrl.filterNot(::aggregated)
+            val keys = direct.map { key(it.listing) }.toMutableSet()
+            // Keep one copy of an offer that several aggregators found.
+            return direct + byUrl.filter(::aggregated).filter { keys.add(key(it.listing)) }
         }
 
         private fun key(l: Listing): String =

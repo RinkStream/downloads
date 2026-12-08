@@ -272,3 +272,69 @@ class MemoryExpressTest {
         assertTrue(TitleMatcher(TrackedItem(id = "1", query = "Intel Core i5-14600K")).matches(l))
     }
 }
+
+class NewSourcesTest {
+    @Test fun shopifyUsesVsnTagAsModel() {
+        val body = """{"resources":{"results":{"products":[{"available":true,"price":"649.99","title":"Ninja Luxe Café Premier Espresso Machine",
+            "url":"/products/ninja-luxe?_pos=1","image":"https://cdn.shopify.com/x.jpg","tags":["vsn:ES601C","sku:123"]}]}}}"""
+        val l = com.rinkstream.pricehawk.core.sources.ShopifySource.BUILT_IN[0].parse(body).single()
+        assertEquals(649.99, l.price)
+        assertEquals("https://www.thebrick.com/products/ninja-luxe", l.url)
+        assertTrue(TitleMatcher(TrackedItem(id = "1", query = "Ninja ES601C")).matches(l))
+    }
+
+    @Test fun serper() {
+        val body = """{"shopping":[{"title":"Ninja ES601C","source":"Walmart.ca","link":"https://walmart.ca/x","price":"$579.00","delivery":"Free delivery","imageUrl":"https://i"}]}"""
+        val l = com.rinkstream.pricehawk.core.sources.SerperShoppingSource.CA.parse(body).single()
+        assertEquals(579.0, l.price)
+        assertEquals(0.0, l.shippingCost)
+    }
+
+    @Test fun ebay() {
+        val body = """{"itemSummaries":[
+            {"title":"Ninja ES601C new","price":{"value":"620.00","currency":"CAD"},"itemWebUrl":"https://ebay.ca/itm/1",
+             "itemLocation":{"country":"CA"},"shippingOptions":[{"shippingCost":{"value":"15.00","currency":"CAD"}}],"seller":{"username":"shop1"}},
+            {"title":"Ninja ES601C","price":{"value":"300.00","currency":"USD"},"itemWebUrl":"https://ebay.ca/itm/2","itemLocation":{"country":"CN"}}]}"""
+        val l = com.rinkstream.pricehawk.core.sources.EbaySource.parse(body).single()
+        assertEquals(15.0, l.shippingCost)
+        assertEquals("eBay · shop1", l.retailer)
+    }
+
+    @Test fun rfdFeedAndMatching() {
+        val xml = """<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+            <entry><published>2026-12-07T23:33:32-05:00</published><link href="https://forums.redflagdeals.com/viewtopic.php?t=1&amp;p=2"/>
+            <title type="html"><![CDATA[[Best Buy] Ninja Luxe Cafe ES601C $549]]></title><media:thumbnail url="https://img/1.jpg"/></entry>
+            <entry><published>2026-12-07T20:00:00-05:00</published><link href="https://forums.redflagdeals.com/viewtopic.php?t=3"/>
+            <title type="html"><![CDATA[[Amazon.ca] Bosch sander $76]]></title></entry></feed>"""
+        val feed = RedFlagDeals.parse(xml)
+        assertEquals(2, feed.size)
+        assertEquals(549.0, feed[0].price)
+        assertEquals("https://img/1.jpg", feed[0].imageUrl)
+        val deals = RedFlagDeals.merge(TrackedItem(id = "1", query = "Ninja ES601C"), feed)
+        assertEquals(1, deals.size)
+    }
+}
+
+class HistoryTest {
+    @Test fun statsAndEvents() {
+        val calc = LandedCostCalculator(UserSettings(province = Province.AB), 1.0)
+        val base = TrackedItem(id = "1", query = "x")
+        val l = calc.price(Listing("t", "Shop", "x", "u", 90.0 / 1.05, Currency.CAD, Country.CA, 0.0, StockStatus.IN_STOCK), base)
+        val item = base.copy(
+            listings = listOf(l),
+            history = listOf(
+                com.rinkstream.pricehawk.core.model.PricePoint(0, 100.0, "A"),
+                com.rinkstream.pricehawk.core.model.PricePoint(History.DAY, 100.0, "A"),
+                com.rinkstream.pricehawk.core.model.PricePoint(2 * History.DAY, 90.0, "B"),
+            ),
+        )
+        val s = assertNotNull(History.stats(item, now = 3 * History.DAY))
+        assertEquals(90.0, s.low)
+        assertTrue(s.isAllTimeLow)
+        assertEquals((100.0 * 2 + 90.0) / 3, s.average, 0.01)
+        val ev = History.events(item)
+        assertEquals(2, ev.size)
+        assertEquals(100.0, ev[0].from)
+        assertEquals(90.0, ev[0].to)
+    }
+}

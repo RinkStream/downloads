@@ -4,7 +4,7 @@ import com.rinkstream.pricehawk.core.model.TrackedItem
 import com.rinkstream.pricehawk.core.model.UserSettings
 import java.util.Locale
 
-enum class AlertKind { PRICE_DROP, TARGET_REACHED, BACK_IN_STOCK }
+enum class AlertKind { PRICE_DROP, TARGET_REACHED, BACK_IN_STOCK, DEAL_POSTED }
 
 data class Alert(val kind: AlertKind, val itemId: String, val title: String, val text: String, val url: String?)
 
@@ -14,6 +14,14 @@ object Alerts {
     /** Compares the best buyable all-in price before and after a check. */
     fun evaluate(before: TrackedItem, after: TrackedItem, settings: UserSettings): List<Alert> {
         val alerts = mutableListOf<Alert>()
+        // New RedFlagDeals threads (not on the first check: those are old news).
+        if (settings.rfdAlerts && before.lastChecked != null) {
+            val known = before.deals.map { it.url.substringBefore('&') }.toSet()
+            after.deals.filter { it.url.substringBefore('&') !in known && after.lastChecked!! - it.published < 3 * 24 * 3600_000L }
+                .take(1).forEach { d ->
+                    alerts += Alert(AlertKind.DEAL_POSTED, after.id, "Deal posted: ${before.query}", d.title, d.url)
+                }
+        }
         val newBest = after.bestInStock ?: return alerts
         val oldBest = before.bestInStock
         val name = before.query
@@ -36,7 +44,7 @@ object Alerts {
         if (!firstCheck && oldBest != null && newTotal < oldBest.totalCad) {
             val drop = oldBest.totalCad - newTotal
             val pct = drop / oldBest.totalCad * 100
-            if (drop >= settings.minDropCad && pct >= settings.minDropPct && alerts.isEmpty()) {
+            if (drop >= settings.minDropCad && pct >= settings.minDropPct && alerts.none { it.kind != AlertKind.DEAL_POSTED }) {
                 alerts += Alert(
                     AlertKind.PRICE_DROP, after.id, "Price drop: $name",
                     "${money(newTotal)} all-in at $where (was ${money(oldBest.totalCad)}, down ${money(drop)}).",
@@ -45,7 +53,7 @@ object Alerts {
             }
         }
 
-        if (!firstCheck && oldBest == null && before.listings.isNotEmpty() && settings.notifyBackInStock && alerts.isEmpty()) {
+        if (!firstCheck && oldBest == null && before.listings.isNotEmpty() && settings.notifyBackInStock && alerts.none { it.kind != AlertKind.DEAL_POSTED }) {
             alerts += Alert(
                 AlertKind.BACK_IN_STOCK, after.id, "Back in stock: $name",
                 "${money(newTotal)} all-in at $where.", newBest.listing.url,

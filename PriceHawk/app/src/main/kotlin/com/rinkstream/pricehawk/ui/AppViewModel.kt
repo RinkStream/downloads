@@ -59,11 +59,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         checkNow(id)
     }
 
-    fun saveSettings(settings: UserSettings) = viewModelScope.launch {
-        val old = state.value.settings
-        repo.saveSettings(settings)
-        if (old.checkIntervalHours != settings.checkIntervalHours) {
-            Scheduler.schedule(getApplication(), settings.checkIntervalHours, replace = true)
+    fun updateSettings(change: (UserSettings) -> UserSettings) = viewModelScope.launch {
+        val (old, new) = repo.updateSettings(change)
+        if (old.checkIntervalHours != new.checkIntervalHours) {
+            Scheduler.schedule(getApplication(), new.checkIntervalHours, replace = true)
         }
     }
 

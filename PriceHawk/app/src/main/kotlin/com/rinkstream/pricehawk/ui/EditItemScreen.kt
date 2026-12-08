@@ -1,28 +1,34 @@
 package com.rinkstream.pricehawk.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,156 +41,145 @@ import androidx.compose.ui.unit.dp
 import com.rinkstream.pricehawk.core.model.DutyCategory
 import com.rinkstream.pricehawk.core.model.TrackedItem
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EditItemScreen(
-    vm: AppViewModel,
-    id: String?,
-    sharedUrl: String?,
-    onDone: (String) -> Unit,
-    onCancel: () -> Unit,
-    onDeleted: () -> Unit,
-) {
-    val existing = id?.let { vm.repo.item(it) }
-    val start = existing ?: TrackedItem(id = "", query = "", watchUrls = listOfNotNull(sharedUrl))
-
-    var query by rememberSaveable { mutableStateOf(start.query) }
-    var matchWords by rememberSaveable { mutableStateOf(start.matchWords.joinToString(", ")) }
-    var excludeWords by rememberSaveable { mutableStateOf(start.excludeWords.joinToString(", ")) }
-    var target by rememberSaveable { mutableStateOf(start.targetPriceCad?.let { "%.2f".format(it) } ?: "") }
-    var minPrice by rememberSaveable { mutableStateOf(start.minPriceCad?.let { "%.0f".format(it) } ?: "") }
-    var category by rememberSaveable { mutableStateOf(start.dutyCategory) }
-    var dutyPct by rememberSaveable { mutableStateOf(start.dutyRatePct?.toString() ?: "") }
-    var cusma by rememberSaveable { mutableStateOf(start.cusmaOrigin) }
-    var includeUs by rememberSaveable { mutableStateOf(start.includeUsSellers) }
-    var outliers by rememberSaveable { mutableStateOf(start.ignoreOutliers) }
-    var urls by rememberSaveable { mutableStateOf(start.watchUrls.joinToString("\n")) }
+fun EditItemScreen(vm: AppViewModel, id: String, onDone: () -> Unit, onDeleted: () -> Unit) {
+    val existing = vm.repo.item(id) ?: return
+    var query by rememberSaveable { mutableStateOf(existing.query) }
+    var matchWords by rememberSaveable { mutableStateOf(existing.matchWords.joinToString(", ")) }
+    var excludeWords by rememberSaveable { mutableStateOf(existing.excludeWords.joinToString(", ")) }
+    var target by rememberSaveable { mutableStateOf(existing.targetPriceCad?.let { "%.2f".format(it) } ?: "") }
+    var minPrice by rememberSaveable { mutableStateOf(existing.minPriceCad?.let { "%.0f".format(it) } ?: "") }
+    var category by rememberSaveable { mutableStateOf(existing.dutyCategory) }
+    var dutyPct by rememberSaveable { mutableStateOf(existing.dutyRatePct?.toString() ?: "") }
+    var cusma by rememberSaveable { mutableStateOf(existing.cusmaOrigin) }
+    var includeUs by rememberSaveable { mutableStateOf(existing.includeUsSellers) }
+    var outliers by rememberSaveable { mutableStateOf(existing.ignoreOutliers) }
+    var urls by rememberSaveable { mutableStateOf(existing.watchUrls.joinToString("\n")) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
     fun words(s: String) = s.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
-    val urlList = urls.split('\n', ' ').map { it.trim() }.filter { it.startsWith("http") }
-    val canSave = query.isNotBlank()
+    fun num(s: String) = s.replace(",", "").replace("$", "").trim().toDoubleOrNull()
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(if (existing == null) "Track an item" else "Edit item") },
-                navigationIcon = { IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, "Cancel") } },
-                actions = {
-                    TextButton(enabled = canSave, onClick = {
-                        val item = start.copy(
-                            query = query.trim(),
-                            matchWords = words(matchWords),
-                            excludeWords = words(excludeWords),
-                            targetPriceCad = target.replace(",", "").replace("$", "").toDoubleOrNull(),
-                            minPriceCad = minPrice.replace(",", "").replace("$", "").toDoubleOrNull(),
-                            dutyCategory = category,
-                            dutyRatePct = dutyPct.toDoubleOrNull(),
-                            cusmaOrigin = cusma,
-                            includeUsSellers = includeUs,
-                            ignoreOutliers = outliers,
-                            watchUrls = urlList,
-                            // Changing what to look for makes the old offers meaningless.
-                            listings = if (existing != null && existing.query != query.trim()) emptyList() else start.listings,
-                        )
-                        vm.save(item, onDone)
-                    }) { Text("Save") }
-                },
-            )
-        },
-    ) { pad ->
+    fun save() {
+        val q = query.trim()
+        val item: TrackedItem = existing.copy(
+            query = q,
+            matchWords = words(matchWords),
+            excludeWords = words(excludeWords),
+            targetPriceCad = num(target),
+            minPriceCad = num(minPrice),
+            dutyCategory = category,
+            dutyRatePct = num(dutyPct),
+            cusmaOrigin = cusma,
+            includeUsSellers = includeUs,
+            ignoreOutliers = outliers,
+            watchUrls = urls.split('\n', ' ').map { it.trim() }.filter { it.startsWith("http") },
+            // A different search makes the old offers meaningless.
+            listings = if (existing.query != q) emptyList() else existing.listings,
+        )
+        vm.save(item) { onDone() }
+    }
+
+    Column(Modifier.fillMaxSize().background(P.c.paper)) {
+        Row(Modifier.statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onDone) { Icon(Icons.Rounded.Close, "Cancel", tint = P.c.ink) }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { save() }, enabled = query.isNotBlank()) { Text("Save", color = P.c.accent, style = MaterialTheme.typography.labelLarge) }
+        }
         Column(
-            Modifier.padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            OutlinedTextField(
-                query, { query = it }, label = { Text("Product") },
-                placeholder = { Text("e.g. Ninja ES601C or Intel Core i5-14600K") },
-                singleLine = true, modifier = Modifier.fillMaxWidth(),
-            )
-            Hint("Include the model number: it must match exactly, so 14600K won't match 14600KF.")
+            Text("Edit", style = MaterialTheme.typography.headlineLarge, color = P.c.ink)
+            Field("Product", query, { query = it })
+            Field("Alert me at or below (CAD, all-in)", target, { target = it }, KeyboardType.Decimal)
 
-            OutlinedTextField(
-                target, { target = it }, label = { Text("Alert me at or below (CAD, all-in) — optional") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true, modifier = Modifier.fillMaxWidth(),
-            )
-            Hint("You're always notified when the best price drops. A target adds an alert when the price reaches it.")
-
-            Picker(
-                "Product type (for import duty)", category, DutyCategory.entries.toList(),
-                { "${it.label} — ${"%.1f".format(it.defaultRatePct)}%" }, { category = it },
-                Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                dutyPct, { dutyPct = it }, label = { Text("Custom duty % (optional)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true, modifier = Modifier.fillMaxWidth(),
-            )
-            ToggleRow("Include US stores", "Converted to CAD with shipping, duty, taxes and broker fees.", includeUs) { includeUs = it }
-            ToggleRow("Made in the US or Mexico", "No duty from US stores under CUSMA.", cusma) { cusma = it }
-
-            Text("Matching", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-            OutlinedTextField(
-                matchWords, { matchWords = it }, label = { Text("Required words (optional)") },
-                placeholder = { Text("Defaults to the words of the product name") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                excludeWords, { excludeWords = it }, label = { Text("Ignore titles containing") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Hint("Comma-separated, e.g. refurbished, open box, bundle.")
-            OutlinedTextField(
-                minPrice, { minPrice = it }, label = { Text("Ignore items cheaper than (CAD) — optional") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true, modifier = Modifier.fillMaxWidth(),
-            )
-            ToggleRow("Ignore suspiciously cheap results", "Drops results far below the others (usually accessories).", outliers) { outliers = it }
-
-            Text("Product pages to watch", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-            OutlinedTextField(
-                urls, { urls = it }, label = { Text("Links, one per line (optional)") },
-                minLines = 2, modifier = Modifier.fillMaxWidth(),
-            )
-            Hint("Any store works (Walmart, Costco, Staples, B&H…). Tip: in your browser, Share → PriceHawk adds the page here.")
-
-            if (existing != null) {
-                OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.padding(top = 16.dp)) {
-                    Text("Stop tracking this item", color = MaterialTheme.colorScheme.error)
+            Group("Import")
+            Overline("Kind of product")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DutyCategory.entries.forEach { c ->
+                    Chip("${c.label.substringBefore(" (")} · ${"%.0f".format(c.defaultRatePct)}%", c == category) { category = c }
                 }
             }
+            Field("Custom duty % (optional)", dutyPct, { dutyPct = it }, KeyboardType.Decimal)
+            Toggle("Include US stores", "Shown in CAD with duty, tax and fees.", includeUs) { includeUs = it }
+            Toggle("Made in the US or Mexico", "No duty from US stores (CUSMA).", cusma) { cusma = it }
+
+            Group("Matching")
+            Field("Required words (optional)", matchWords, { matchWords = it }, hint = "Defaults to the model number in the product name")
+            Field("Ignore titles containing", excludeWords, { excludeWords = it }, hint = "Comma-separated, e.g. refurbished, open box")
+            Field("Ignore anything cheaper than (CAD)", minPrice, { minPrice = it }, KeyboardType.Decimal)
+            Toggle("Skip suspiciously cheap results", "Usually accessories or a different product.", outliers) { outliers = it }
+
+            Group("Product pages")
+            Field("Links to watch, one per line", urls, { urls = it }, singleLine = false,
+                hint = "Any store with a normal product page. Tip: Share → PriceHawk from your browser.")
+
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = { confirmDelete = true }) { Text("Stop watching this item", color = P.c.up) }
+            Spacer(Modifier.height(24.dp))
         }
     }
 
-    if (confirmDelete && existing != null) {
+    if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Stop tracking?") },
-            text = { Text("\"${existing.query}\" and its price history will be deleted.") },
-            confirmButton = {
-                TextButton(onClick = { vm.delete(existing.id); confirmDelete = false; onDeleted() }) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            title = { Text("Stop watching?") },
+            text = { Text("${existing.query} and its price history will be removed.") },
+            confirmButton = { TextButton(onClick = { vm.delete(existing.id); confirmDelete = false; onDeleted() }) { Text("Remove", color = P.c.up) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Keep") } },
+            containerColor = P.c.card,
         )
     }
 }
 
 @Composable
-fun Hint(text: String) {
-    Text(
-        text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 0.dp),
-    )
+fun Group(title: String) {
+    Text(title, style = MaterialTheme.typography.headlineSmall, color = P.c.ink, modifier = Modifier.padding(top = 18.dp))
 }
 
 @Composable
-fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun Field(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    type: KeyboardType = KeyboardType.Text,
+    hint: String? = null,
+    singleLine: Boolean = true,
+    secret: Boolean = false,
+) {
+    Column {
+        OutlinedTextField(
+            value, onChange, label = { Text(label) }, singleLine = singleLine, minLines = if (singleLine) 1 else 3,
+            keyboardOptions = KeyboardOptions(keyboardType = type),
+            visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation()
+            else androidx.compose.ui.text.input.VisualTransformation.None,
+            shape = MaterialTheme.shapes.medium,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = P.c.ink, unfocusedBorderColor = P.c.hairline,
+                focusedLabelColor = P.c.ink, unfocusedLabelColor = P.c.muted, cursorColor = P.c.accent,
+                focusedContainerColor = P.c.card, unfocusedContainerColor = P.c.card,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = P.c.muted, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+    }
+}
+
+@Composable
+fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (subtitle != null) Hint(subtitle)
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = P.c.ink)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = P.c.muted)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(
+            checked = checked, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = P.c.accent, checkedThumbColor = P.c.onAccent,
+                uncheckedTrackColor = P.c.card, uncheckedBorderColor = P.c.hairline, uncheckedThumbColor = P.c.muted,
+            ),
+        )
     }
 }

@@ -107,6 +107,19 @@ data class PricePoint(
     val retailer: String? = null,
     /** Cheapest all-in price ignoring stock. */
     val lowestAnyCad: Double? = null,
+    /** Cheapest buyable all-in price at each store at that time. */
+    val stores: Map<String, Double> = emptyMap(),
+)
+
+/** A RedFlagDeals Hot Deals thread that mentions the item. */
+@Serializable
+data class DealPost(
+    val title: String,
+    val url: String,
+    val published: Long,
+    val imageUrl: String? = null,
+    /** Price mentioned in the title, if any (as posted, usually CAD before tax). */
+    val price: Double? = null,
 )
 
 @Serializable
@@ -141,7 +154,12 @@ data class TrackedItem(
     val listings: List<PricedListing> = emptyList(),
     val errors: List<SourceError> = emptyList(),
     val history: List<PricePoint> = emptyList(),
+    /** RedFlagDeals threads about this item, newest first. */
+    val deals: List<DealPost> = emptyList(),
 ) {
+    /** A product photo from any listing, for display. */
+    val imageUrl: String? get() = listings.firstNotNullOfOrNull { it.listing.imageUrl }
+
     val effectiveDutyPct: Double get() = dutyRatePct ?: dutyCategory.defaultRatePct
 
     /** Best deal you can buy now (listings are kept sorted by all-in price). */
@@ -183,6 +201,15 @@ data class UserSettings(
     val disabledSources: Set<String> = emptySet(),
     /** SerpApi key for Google Shopping results (optional, free tier available). */
     val serpApiKey: String = "",
+    /** Serper.dev key for Google Shopping results (optional, 2,500 free searches). */
+    val serperKey: String = "",
+    /** eBay developer app keys (optional, free) for new, fixed-price eBay listings. */
+    val ebayClientId: String = "",
+    val ebayClientSecret: String = "",
+    /** Extra Shopify-based stores to search, by domain (e.g. "www.example.ca"). */
+    val extraShopifyStores: List<String> = emptyList(),
+    /** Watch RedFlagDeals Hot Deals for posts about tracked items. */
+    val rfdAlerts: Boolean = true,
 )
 
 @Serializable
