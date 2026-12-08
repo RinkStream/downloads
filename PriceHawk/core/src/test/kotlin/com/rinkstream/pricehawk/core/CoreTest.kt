@@ -1,0 +1,236 @@
+package com.rinkstream.pricehawk.core
+
+import com.rinkstream.pricehawk.core.model.Country
+import com.rinkstream.pricehawk.core.model.Currency
+import com.rinkstream.pricehawk.core.model.DutyCategory
+import com.rinkstream.pricehawk.core.model.Listing
+import com.rinkstream.pricehawk.core.model.Province
+import com.rinkstream.pricehawk.core.model.StockStatus
+import com.rinkstream.pricehawk.core.model.TrackedItem
+import com.rinkstream.pricehawk.core.model.UserSettings
+import com.rinkstream.pricehawk.core.sources.AmazonSource
+import com.rinkstream.pricehawk.core.sources.BestBuyCaSource
+import com.rinkstream.pricehawk.core.sources.GoogleShoppingSource
+import com.rinkstream.pricehawk.core.sources.MemoryExpressSource
+import com.rinkstream.pricehawk.core.sources.NeweggSource
+import com.rinkstream.pricehawk.core.sources.ProductPageSource
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class LandedCostTest {
+    private val item = TrackedItem(id = "1", query = "Intel 14600K")
+
+    private fun listing(price: Double, cur: Currency, from: Country, ship: Double? = 0.0, retailer: String = "Shop") =
+        Listing("t", retailer, "Intel Core i5-14600K", "https://x/$price", price, cur, from, ship, StockStatus.IN_STOCK)
+
+    @Test fun canadianStoreAddsHst() {
+        val c = LandedCostCalculator(UserSettings(province = Province.ON), 1.40)
+            .breakdown(listing(300.0, Currency.CAD, Country.CA, 10.0), item)
+        assertEquals(40.30, c.taxCad)
+        assertEquals(350.30, c.totalCad)
+        assertEquals(0.0, c.dutyCad)
+    }
+
+    @Test fun quebecAddsGstAndQst() {
+        val c = LandedCostCalculator(UserSettings(province = Province.QC), 1.40)
+            .breakdown(listing(200.0, Currency.CAD, Country.CA, 0.0), item)
+        assertEquals(229.95, c.totalCad)
+    }
+
+    @Test fun usStoreConvertsAndAddsImportCosts() {
+        val s = UserSettings(province = Province.ON, cardFxFeePct = 2.5, courierBrokerageCad = 20.0)
+        val c = LandedCostCalculator(s, 1.40).breakdown(listing(200.0, Currency.USD, Country.US, 20.0), item)
+        // 200 USD = 280 CAD, shipping 28, fx fee 2.5% of 308 = 7.70
+        assertEquals(280.0, c.itemCad)
+        assertEquals(28.0, c.shippingCad)
+        assertEquals(7.70, c.fxFeeCad)
+        assertEquals(0.0, c.dutyCad) // electronics: 0% duty
+        // HST 13% on value (280 + its share of fee 7.0) + shipping 28 = 315 -> 40.95
+        assertEquals(40.95, c.taxCad)
+        assertEquals(20.0, c.brokerageCad)
+        assertEquals(376.65, c.totalCad)
+    }
+
+    @Test fun dutyAppliesToNonCusmaAppliances() {
+        val appliance = item.copy(dutyCategory = DutyCategory.APPLIANCES)
+        val c = LandedCostCalculator(UserSettings(cardFxFeePct = 0.0), 1.0)
+            .breakdown(listing(500.0, Currency.USD, Country.US, 0.0), appliance)
+        assertEquals(30.0, c.dutyCad)
+        assertEquals(0.0, LandedCostCalculator(UserSettings(cardFxFeePct = 0.0), 1.0)
+            .breakdown(listing(500.0, Currency.USD, Country.US, 0.0), appliance.copy(cusmaOrigin = true)).dutyCad)
+    }
+
+    @Test fun smallUsOrdersSkipTaxesAndBrokerage() {
+        val c = LandedCostCalculator(UserSettings(cardFxFeePct = 0.0), 1.0)
+            .breakdown(listing(30.0, Currency.USD, Country.US, 5.0), item)
+        assertEquals(0.0, c.taxCad)
+        assertEquals(0.0, c.brokerageCad)
+        assertEquals(35.0, c.totalCad)
+    }
+
+    @Test fun missingShippingUsesStoreProfile() {
+        val calc = LandedCostCalculator(UserSettings(), 1.4)
+        val bb = calc.breakdown(listing(300.0, Currency.CAD, Country.CA, null, "Best Buy"), item)
+        assertEquals(0.0, bb.shippingCad)
+        assertTrue(bb.shippingEstimated)
+        val unknown = calc.breakdown(listing(300.0, Currency.CAD, Country.CA, null, "Random Shop"), item)
+        assertEquals(12.0, unknown.shippingCad)
+    }
+
+    @Test fun amazonImportChargesAreNotTaxedTwice() {
+        val l = listing(200.0, Currency.USD, Country.US, 60.0, "Amazon.com").copy(importFeesIncluded = true, dutiesPrepaid = true)
+        val c = LandedCostCalculator(UserSettings(cardFxFeePct = 0.0), 1.0).breakdown(l, item)
+        assertEquals(260.0, c.totalCad)
+    }
+}
+
+class MatchingTest {
+    @Test fun modelNumbersMustMatchExactly() {
+        val m = TitleMatcher(TrackedItem(id = "1", query = "Intel 14600K"))
+        assertTrue(m.matches("Intel Core i5-14600K Desktop Processor 14 cores"))
+        assertFalse(m.matches("Intel Core i5-14600KF Desktop Processor"))
+        assertFalse(m.matches("Intel Core i5-13600K"))
+    }
+
+    @Test fun splitModelNumbersAndAccents() {
+        val m = TitleMatcher(TrackedItem(id = "1", query = "Ninja ES601C"))
+        assertTrue(m.matches("Ninja Luxe Café Premier Series ES601C Espresso Machine"))
+        assertTrue(m.matches("NINJA Luxe Cafe ES 601C"))
+        assertFalse(m.matches("Ninja Luxe Café ES601 (US)"))
+    }
+
+    @Test fun excludeWords() {
+        val m = TitleMatcher(TrackedItem(id = "1", query = "Ninja ES601C"))
+        assertFalse(m.matches("Ninja ES601C Espresso Machine (Refurbished)"))
+        assertFalse(m.matches("Silicone cover for Ninja ES601C"))
+    }
+
+    @Test fun outliersDropped() {
+        val item = TrackedItem(id = "1", query = "Ninja ES601C")
+        val ls = listOf(899.0, 849.0, 799.0, 39.99).map {
+            Listing("t", "S", "Ninja ES601C thing", "u$it", it, Currency.CAD, Country.CA)
+        }
+        assertEquals(3, PriceChecker.filterListings(item, ls).size)
+    }
+
+    @Test fun prices() {
+        assertEquals(1299.99, Text.parsePrice("Now $1,299.99"))
+        assertEquals(349.0, Text.parsePrice("C$ 349"))
+        assertEquals(42.5, Text.parsePrice("42.50"))
+    }
+}
+
+class AlertsTest {
+    private val settings = UserSettings(minDropCad = 5.0)
+    private fun item(vararg totals: Pair<Double, StockStatus>, checked: Long? = 1L, target: Double? = null): TrackedItem {
+        val calc = LandedCostCalculator(UserSettings(province = Province.AB), 1.0)
+        val base = TrackedItem(id = "1", query = "Thing", targetPriceCad = target, lastChecked = checked)
+        val ls = totals.map { (p, s) ->
+            calc.price(Listing("t", "Shop", "Thing", "u$p", p / 1.05, Currency.CAD, Country.CA, 0.0, s), base)
+        }.sortedBy { it.totalCad }
+        return base.copy(listings = ls)
+    }
+
+    @Test fun dropAlert() {
+        val a = Alerts.evaluate(item(100.0 to StockStatus.IN_STOCK), item(90.0 to StockStatus.IN_STOCK), settings)
+        assertEquals(AlertKind.PRICE_DROP, a.single().kind)
+    }
+
+    @Test fun smallDropIgnored() {
+        assertTrue(Alerts.evaluate(item(100.0 to StockStatus.IN_STOCK), item(98.0 to StockStatus.IN_STOCK), settings).isEmpty())
+    }
+
+    @Test fun outOfStockDealsDoNotAlert() {
+        val after = item(50.0 to StockStatus.OUT_OF_STOCK, 100.0 to StockStatus.IN_STOCK)
+        assertTrue(Alerts.evaluate(item(100.0 to StockStatus.IN_STOCK), after, settings).isEmpty())
+    }
+
+    @Test fun backInStock() {
+        val a = Alerts.evaluate(item(100.0 to StockStatus.OUT_OF_STOCK), item(100.0 to StockStatus.IN_STOCK), settings)
+        assertEquals(AlertKind.BACK_IN_STOCK, a.single().kind)
+    }
+
+    @Test fun targetOnFirstCheck() {
+        val a = Alerts.evaluate(item(checked = null, target = 95.0), item(90.0 to StockStatus.IN_STOCK, target = 95.0), settings)
+        assertEquals(AlertKind.TARGET_REACHED, a.single().kind)
+    }
+}
+
+class ParserTest {
+    @Test fun bestBuySearchAndStock() {
+        val ls = BestBuyCaSource.parseSearch(
+            """{"products":[{"sku":"17269999","name":"Intel Core i5-14600K","salePrice":299.99,"regularPrice":399.99,
+              "productUrl":"/en-ca/product/intel-core-i5-14600k/17269999","thumbnailImage":"https://img/x.jpg"}]}"""
+        )
+        assertEquals(299.99, ls.single().price)
+        assertEquals("https://www.bestbuy.ca/en-ca/product/intel-core-i5-14600k/17269999", ls.single().url)
+        val stock = BestBuyCaSource.parseAvailability(
+            """{"availabilities":[{"sku":"17269999","shipping":{"status":"InStock","purchasable":true,"quantityRemaining":3},
+              "pickup":{"locations":[{"quantityOnHand":2},{"quantityOnHand":4}]}}]}"""
+        )
+        val s = stock.getValue("17269999")
+        assertEquals(StockStatus.LIMITED, s.status)
+        assertEquals("3 online, 6 in nearby stores", s.note)
+    }
+
+    @Test fun newegg() {
+        val html = """<div class="item-cell"><div class="item-container">
+            <a class="item-img" href="https://www.newegg.ca/p/N82E1"><img src="https://c1.neweggimages.com/a.jpg"></a>
+            <a class="item-title" href="https://www.newegg.ca/p/N82E1?Item=1">Intel Core i5-14600K - Core i5 14th Gen</a>
+            <ul class="price"><li class="price-current">$<strong>319</strong><sup>.99</sup></li><li class="price-ship">Free Shipping</li></ul>
+            </div></div>"""
+        val l = NeweggSource.CA.parse(html).single()
+        assertEquals(319.99, l.price)
+        assertEquals(0.0, l.shippingCost)
+        assertEquals("https://www.newegg.ca/p/N82E1", l.url)
+    }
+
+    @Test fun amazon() {
+        val html = """<div data-component-type="s-search-result" data-asin="B0CGJ41C9W">
+            <img class="s-image" src="https://m.media-amazon.com/x.jpg"><h2><span>Intel Core i5-14600K</span></h2>
+            <span class="a-price"><span class="a-offscreen">$289.00</span></span> Only 2 left in stock. FREE delivery Tue</div>"""
+        val l = AmazonSource.CA.parse(html).single()
+        assertEquals(289.0, l.price)
+        assertEquals(2, l.stockCount)
+        assertEquals("https://www.amazon.ca/dp/B0CGJ41C9W", l.url)
+    }
+
+    @Test fun genericCards() {
+        val html = """<ul>
+            <li><div class="c-shca-icon-item"><a href="/Products/MX00126789"><img src="https://x/a.jpg" alt="Intel Core i5-14600K Processor"></a>
+              <div class="c-shca-icon-item__body-name"><a href="/Products/MX00126789">Intel Core i5-14600K Processor, 3.5GHz</a></div>
+              <div class="c-shca-icon-item__summary-list"><span>$299.99</span></div><div>In Stock</div></div></li>
+            <li><div><a href="/Products/MX00126790">AMD Ryzen 7 7700X</a><span class="price">$349.99</span> Out of Stock</div></li>
+          </ul>"""
+        val ls = MemoryExpressSource.parse(html)
+        assertEquals(2, ls.size)
+        assertEquals(299.99, ls[0].price)
+        assertEquals("Intel Core i5-14600K Processor, 3.5GHz", ls[0].title)
+        assertEquals(StockStatus.IN_STOCK, ls[0].stockStatus)
+        assertEquals(StockStatus.OUT_OF_STOCK, ls[1].stockStatus)
+    }
+
+    @Test fun jsonLdProductPage() {
+        val html = """<html><head><script type="application/ld+json">
+            {"@context":"https://schema.org","@graph":[{"@type":"WebPage"},{"@type":"Product","name":"Ninja Luxe Café ES601C",
+             "image":["https://x/1.jpg"],"offers":{"@type":"Offer","price":"749.99","priceCurrency":"CAD",
+             "availability":"https://schema.org/InStock"}}]}</script></head></html>"""
+        val l = assertNotNull(ProductPageSource.parse(html, "https://www.walmart.ca/en/ip/ninja/123"))
+        assertEquals(749.99, l.price)
+        assertEquals("Walmart", l.retailer)
+        assertEquals(StockStatus.IN_STOCK, l.stockStatus)
+        assertEquals(Currency.CAD, l.currency)
+    }
+
+    @Test fun serpApi() {
+        val body = """{"shopping_results":[{"title":"Ninja ES601C","source":"Costco","extracted_price":699.99,
+            "link":"https://costco.ca/x","delivery":"Free delivery"},
+            {"title":"Ninja ES601C","source":"eBay","extracted_price":400,"link":"https://ebay/x","second_hand_condition":"used"}]}"""
+        val l = GoogleShoppingSource.CA.parse(body).single()
+        assertEquals("Costco", l.retailer)
+        assertEquals(0.0, l.shippingCost)
+    }
+}
