@@ -34,9 +34,18 @@ jobs:
         timeout-minutes: 6
         env:
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
+          DUMP_DIR: ${{ runner.temp }}/live-pages
         run: |
           ./gradlew -p core run --console=plain -q --args="Intel Core i5-14600K" || true
           ./gradlew -p core run --console=plain -q --args="Ninja ES601C" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: live-store-pages
+          path: ${{ runner.temp }}/live-pages
+          retention-days: 7
 
       - name: Signing key
         env:

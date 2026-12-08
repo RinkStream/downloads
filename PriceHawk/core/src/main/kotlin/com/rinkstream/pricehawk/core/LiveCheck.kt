@@ -36,6 +36,23 @@ fun main(args: Array<String>) = runBlocking {
             }
         }
     }
+    // Save raw pages so parsers can be fixed when a store changes its site (CI uploads these).
+    System.getenv("DUMP_DIR")?.let { dir ->
+        val q = java.net.URLEncoder.encode(query, "UTF-8")
+        val pages = mapOf(
+            "bestbuy.json" to ("https://www.bestbuy.ca/api/v2/json/search?lang=en-CA&page=1&pageSize=24&currentRegion=ON&query=$q" to true),
+            "newegg_ca.html" to ("https://www.newegg.ca/p/pl?d=$q" to false),
+            "amazon_ca.html" to ("https://www.amazon.ca/s?k=$q" to false),
+            "canadacomputers.html" to ("https://www.canadacomputers.com/en/search?s=$q" to false),
+            "memoryexpress.html" to ("https://www.memoryexpress.com/Search/Products?Search=$q" to false),
+            "newegg_com.html" to ("https://www.newegg.com/p/pl?d=$q" to false),
+        )
+        java.io.File(dir).mkdirs()
+        for ((name, spec) in pages) {
+            val text = runCatching { http.get(spec.first, json = spec.second) }.getOrElse { "ERROR ${it.javaClass.simpleName}: ${it.message}" }
+            java.io.File(dir, query.replace(Regex("[^A-Za-z0-9]+"), "_") + "_" + name).writeText(text)
+        }
+    }
     http.client.dispatcher.executorService.shutdown()
     http.client.connectionPool.evictAll()
 }
