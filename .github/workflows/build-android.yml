@@ -79,3 +79,18 @@ jobs:
           else
             gh release create pricehawk PriceHawk.apk --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "PriceHawk for Android (1.0.${{ github.run_number }})" --notes "$notes" --latest=false
           fi
+
+      # Test builds from other branches go to a separate pre-release:
+      # https://github.com/RinkStream/downloads/releases/download/pricehawk-preview/PriceHawk.apk
+      - name: Publish preview
+        if: github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="Test build of PriceHawk from branch ${{ github.ref_name }} (build ${{ github.run_number }}). Download **PriceHawk.apk** on your phone and open it."
+          if gh release view pricehawk-preview --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload pricehawk-preview PriceHawk.apk --clobber --repo "${{ github.repository }}"
+            gh release edit pricehawk-preview --repo "${{ github.repository }}" --notes "$notes" --prerelease --latest=false
+          else
+            gh release create pricehawk-preview PriceHawk.apk --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "PriceHawk preview (test build)" --notes "$notes" --prerelease --latest=false
+          fi
