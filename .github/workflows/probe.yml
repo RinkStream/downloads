@@ -8,8 +8,10 @@ jobs:
     steps:
       - run: |
           UA="Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-          probe() { code=$(curl -s -L -m 25 -A "$UA" -H "Accept-Language: en-CA" -o /tmp/b -w '%{http_code}' "$1"); echo "=== $code $(wc -c </tmp/b) $1"; head -c ${2:-400} /tmp/b | tr '\n' ' '; echo; }
-          for d in www.staples.ca www.thebrick.com www.sharkninja.ca www.ninjakitchen.ca www.londondrugs.com www.visions.ca www.mikescomputershop.com www.vuugo.com www.memoryexpress.com www.canadacomputers.com www.bestbuy.ca www.leons.ca www.cabelas.ca www.sportchek.ca www.hudsonsbay.com www.lowes.ca www.princessauto.com www.kitchenstuffplus.com www.cabinetkitchen.ca www.thekitchenstore.ca www.pc-canada.com www.dell.com; do probe "https://$d/search/suggest.json?q=ninja&resources%5Btype%5D=product&resources%5Blimit%5D=3" 250; done
+          probe() { code=$(curl -s -L -m 20 -A "$UA" -H "Accept-Language: en-CA" -o /tmp/b -w '%{http_code}' "$1"); echo "=== $code $(wc -c </tmp/b) $1"; head -c ${2:-400} /tmp/b | tr '\n' ' '; echo; }
+          set +e
+          for d in www.canadacomputers.com www.bestbuy.ca www.leons.ca www.cabelas.ca www.sportchek.ca www.hudsonsbay.com www.lowes.ca www.princessauto.com www.kitchenstuffplus.com www.cabinetkitchen.ca www.thekitchenstore.ca www.pc-canada.com www.dell.com; do probe "https://$d/search/suggest.json?q=ninja&resources%5Btype%5D=product&resources%5Blimit%5D=3" 250; done
+          probe "https://www.thebrick.com/search/suggest.json?q=ninja%20es601c&resources%5Btype%5D=product" 3000
           probe "https://www.walmart.ca/en/search?q=ninja%20es601c" 300
           probe "https://www.costco.ca/CatalogSearch?keyword=ninja" 200
           probe "https://www.canadiantire.ca/en/search-results.html?q=ninja" 200
