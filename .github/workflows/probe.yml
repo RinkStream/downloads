@@ -1,0 +1,26 @@
+name: Probe stores (temporary)
+on:
+  push:
+    paths: [".github/workflows/probe.yml"]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          UA="Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+          probe() { code=$(curl -s -L -m 25 -A "$UA" -H "Accept-Language: en-CA" -o /tmp/b -w '%{http_code}' "$1"); echo "=== $code $(wc -c </tmp/b) $1"; head -c ${2:-400} /tmp/b | tr '\n' ' '; echo; }
+          for d in www.staples.ca www.thebrick.com www.sharkninja.ca www.ninjakitchen.ca www.londondrugs.com www.visions.ca www.mikescomputershop.com www.vuugo.com www.memoryexpress.com www.canadacomputers.com www.bestbuy.ca www.leons.ca www.cabelas.ca www.sportchek.ca www.hudsonsbay.com www.lowes.ca www.princessauto.com www.kitchenstuffplus.com www.cabinetkitchen.ca www.thekitchenstore.ca www.pc-canada.com www.dell.com; do probe "https://$d/search/suggest.json?q=ninja&resources%5Btype%5D=product&resources%5Blimit%5D=3" 250; done
+          probe "https://www.walmart.ca/en/search?q=ninja%20es601c" 300
+          probe "https://www.costco.ca/CatalogSearch?keyword=ninja" 200
+          probe "https://www.canadiantire.ca/en/search-results.html?q=ninja" 200
+          probe "https://www.homedepot.ca/search?q=ninja" 200
+          probe "https://www.visions.ca/catalogsearch/result?q=ninja" 200
+          probe "https://www.londondrugs.com/search/?q=ninja" 200
+          probe "https://forums.redflagdeals.com/feed/forum/9" 600
+          probe "https://www.redflagdeals.com/" 100
+          probe "https://google.serper.dev/shopping" 200
+          probe "https://api.ebay.com/buy/browse/v1/item_summary/search?q=ninja" 200
+          probe "https://www.amazon.ca/s?k=ninja+es601c" 200
+          probe "https://www.newegg.ca/p/pl?d=14600k" 200
+          probe "https://www.canadacomputers.com/en/search?s=14600k" 100
+          curl -s -m 25 -A "$UA" "https://www.canadacomputers.com/en/search?s=14600k" | grep -oE '(https?:)?//[^"'"'"' ]*(api|ajax|search|algolia|klevu|searchspring|bloomreach|constructor)[^"'"'"' ]*' | sort -u | head -40
