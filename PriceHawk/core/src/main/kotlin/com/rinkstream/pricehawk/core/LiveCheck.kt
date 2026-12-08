@@ -51,6 +51,19 @@ fun main(args: Array<String>) = runBlocking {
         for ((name, spec) in pages) {
             val text = runCatching { http.get(spec.first, json = spec.second) }.getOrElse { "ERROR ${it.javaClass.simpleName}: ${it.message}" }
             java.io.File(dir, query.replace(Regex("[^A-Za-z0-9]+"), "_") + "_" + name).writeText(text)
+            println("\n### $name: ${text.length} chars")
+            if (spec.second) {
+                println(text.substringAfter("\"products\":[").take(2500))
+            } else {
+                val doc = org.jsoup.Jsoup.parse(text)
+                println("title: ${doc.title()}")
+                println("text: ${doc.body()?.text()?.take(600)}")
+                val classes = doc.select("[class]").flatMap { it.classNames() }.groupingBy { it }.eachCount()
+                    .filter { (k, v) -> v in 5..60 && Regex("item|product|price|title|name|card|tile|result", RegexOption.IGNORE_CASE).containsMatchIn(k) }
+                println("classes: " + classes.entries.sortedByDescending { it.value }.take(40).joinToString { "${it.key}=${it.value}" })
+                val links = doc.select("a[href]").map { it.attr("href") }.filter { it.length > 25 }.distinct()
+                println("links: " + links.take(25).joinToString("  "))
+            }
         }
     }
     http.client.dispatcher.executorService.shutdown()
