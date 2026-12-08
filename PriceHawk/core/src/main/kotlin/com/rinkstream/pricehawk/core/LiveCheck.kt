@@ -70,8 +70,7 @@ fun main(args: Array<String>) = runBlocking {
                 val links = doc.select("a[href]").map { it.attr("href") }.filter { it.length > 25 }.distinct()
                 println("links: " + links.take(25).joinToString("  "))
                 doc.selectFirst(".product-miniature")?.let { println("CARD: " + it.outerHtml().replace(Regex("\\s+"), " ").take(3500)) }
-                val i = text.indexOf("/Products/MX")
-                if (i >= 0) println("MX(${Regex("/Products/MX").findAll(text).count()}): " + text.substring((i - 2500).coerceAtLeast(0), (i + 1500).coerceAtMost(text.length)).replace(Regex("\\s+"), " "))
+                doc.select(".c-shca-icon-item").take(2).forEach { println("MECARD: " + it.outerHtml().replace(Regex("\\s+"), " ").take(5000)) }
             }
         }
     }
