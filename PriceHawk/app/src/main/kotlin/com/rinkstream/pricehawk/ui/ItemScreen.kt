@@ -60,8 +60,9 @@ fun ItemScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () -> U
     var showAllEvents by rememberSaveable { mutableStateOf(false) }
     val busy = id in checking
 
+    Box(Modifier.fillMaxSize().background(P.c.paper)) {
     LazyColumn(
-        Modifier.fillMaxSize().background(P.c.paper),
+        Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 48.dp),
     ) {
         item { TopBar(item, busy, onBack, onEdit, onRefresh = { vm.checkNow(id) }, onPause = { vm.togglePause(id) }, onUnhide = { vm.unhideAll(id) }) }
@@ -138,14 +139,16 @@ fun ItemScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () -> U
                             Spacer(Modifier.height(16.dp))
                             Hairline()
                             Spacer(Modifier.height(14.dp))
+                            val varied = stats.high - stats.low >= 0.01
                             Row {
-                                Stat("Low", stats.low, Modifier.weight(1f), P.c.down)
+                                Stat("Low", stats.low, Modifier.weight(1f), if (varied) P.c.down else P.c.ink)
                                 Stat("Average", stats.average, Modifier.weight(1f))
-                                Stat("High", stats.high, Modifier.weight(1f), P.c.up)
+                                Stat("High", stats.high, Modifier.weight(1f), if (varied) P.c.up else P.c.ink)
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                "Lowest seen ${ago(stats.lowTime).lowercase()}" +
+                                if (!varied) "No change since PriceHawk started watching ${ago(item.history.first().time).lowercase()}."
+                                else "Lowest seen ${ago(stats.lowTime).lowercase()}" +
                                     (stats.lowest30d?.let { " · lowest in 30 days ${moneyShort(it)}" } ?: ""),
                                 style = MaterialTheme.typography.bodySmall, color = P.c.muted,
                             )
@@ -236,6 +239,8 @@ fun ItemScreen(vm: AppViewModel, id: String, onBack: () -> Unit, onEdit: () -> U
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp),
             )
         }
+    }
+    StatusBarScrim(Modifier.align(Alignment.TopCenter))
     }
 }
 

@@ -13,6 +13,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -70,8 +73,11 @@ fun money(v: Double): String = Alerts.money(v)
 /** "$1,249" for round numbers, "$1,249.99" otherwise. */
 fun moneyShort(v: Double): String = if (abs(v - Math.round(v)) < 0.005) money(v).removeSuffix(".00") else money(v)
 
-fun ago(time: Long?): String =
-    if (time == null) "not yet" else DateUtils.getRelativeTimeSpanString(time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+fun ago(time: Long?): String = when {
+    time == null -> "not yet"
+    System.currentTimeMillis() - time < 60_000 -> "just now"
+    else -> DateUtils.getRelativeTimeSpanString(time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+}
 
 fun shortDate(context: Context, time: Long): String =
     DateUtils.formatDateTime(context, time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR)
@@ -299,6 +305,12 @@ fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content:
         modifier.clip(RoundedCornerShape(20.dp)).background(P.c.card)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) { content() }
+}
+
+/** Keeps scrolling content from running under the status bar text. */
+@Composable
+fun StatusBarScrim(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(P.c.paper.copy(alpha = 0.97f)))
 }
 
 @Composable

@@ -21,17 +21,30 @@ Open the link on your phone and tap the file. If Android asks, allow your browse
 Tap any offer to see its breakdown. Duty, brokerage and unlisted shipping costs are **estimates**,
 and you can change the defaults in Settings.
 
-## Stores
+## Stores and sources
 
+Free, no setup:
 * **Best Buy Canada**: price plus units left online and in nearby stores (set your postal code)
-* **Newegg.ca / Newegg.com**: price, shipping and "only N left" counts
-* **Amazon.ca / Amazon.com**: Amazon sometimes blocks automated checks. When it does, the item page says so
-* **Memory Express**
-* **Canada Computers**: its search loads with JavaScript, so add its product pages as links (below)
-* **Google Shopping (Canada & US)** via a free [SerpApi](https://serpapi.com) key. This adds Walmart,
-  Costco, Staples, The Source, Visions, London Drugs and many more stores
-* **Any product page**: paste a link, or use *Share → PriceHawk* in your browser. This works on most
-  stores that publish standard product data
+* **Memory Express**, **Newegg.ca / Newegg.com**, **Amazon.ca / Amazon.com**: Amazon and Newegg sometimes
+  block automated checks. The item page says when a store didn't answer
+* **The Brick, Leon's**, plus any **Shopify** store you add (Settings → Stores & sources)
+* **Any product page**: add a link on an item, or use *Share → PriceHawk* in your browser
+* **RedFlagDeals Hot Deals**: get a notification when a thread mentions an item you watch
+
+Free keys that add many more stores (Settings → Stores & sources):
+* **Serper.dev** (2,500 free searches) or **SerpApi** (250 a month): Google Shopping, which covers Walmart,
+  Costco, Staples, Canadian Tire, Visions, London Drugs and more
+* **eBay** developer keys: new, buy-it-now eBay listings that ship to Canada
+
+*Test all stores* on the Sources screen shows which stores answer from your phone.
+
+## Price history
+
+Each check records the best price you could buy and each store's price. The item page shows:
+* a chart with 1W/1M/3M/1Y/All ranges; drag across it to read a date, or switch to *By store*
+* the low, average and high
+* a "Lowest yet" tag
+* a log of every price change
 
 ## Tips
 

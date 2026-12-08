@@ -118,11 +118,7 @@ class PriceChecker(
         return CheckResult(result, Alerts.evaluate(item, result, settings))
     }
 
-    private fun describe(t: Throwable): String = when (t) {
-        is kotlinx.coroutines.TimeoutCancellationException -> "Timed out."
-        is java.net.UnknownHostException -> "No internet connection."
-        else -> t.message?.take(160) ?: t.javaClass.simpleName
-    }
+    private fun describe(t: Throwable): String = friendlyError(t)
 
     companion object {
         const val MAX_HISTORY = 2000
@@ -158,4 +154,15 @@ class PriceChecker(
         private fun key(l: Listing): String =
             l.retailer.lowercase().split(' ', '.').first() + "|" + "%.2f".format(l.price)
     }
+}
+
+/** A short message a person can act on, instead of an exception name. */
+fun friendlyError(t: Throwable): String = when (t) {
+    is kotlinx.coroutines.TimeoutCancellationException, is java.net.SocketTimeoutException -> "Took too long to answer."
+    is java.net.UnknownHostException -> "No internet connection."
+    is javax.net.ssl.SSLException, is java.security.cert.CertificateException,
+    is java.security.GeneralSecurityException -> "Couldn't make a secure connection."
+    is java.net.ConnectException -> "Couldn't connect."
+    is kotlinx.serialization.SerializationException -> "Sent something unexpected (the store may have changed its site)."
+    else -> t.message?.takeIf { !it.contains("Exception") }?.take(160) ?: "Something went wrong."
 }

@@ -253,6 +253,7 @@ fun AddScreen(vm: AppViewModel, sharedUrl: String?, onClose: () -> Unit, onSaved
             }
         }
 
+        StatusBarScrim(Modifier.align(Alignment.TopCenter))
         // Watch button pinned to the bottom once there's something to watch.
         val r = result
         if (r != null && !searching && query.isNotBlank()) {

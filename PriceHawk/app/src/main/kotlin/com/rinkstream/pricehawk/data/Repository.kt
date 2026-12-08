@@ -143,7 +143,7 @@ class Repository private constructor(private val context: Context) {
                 val ms = System.currentTimeMillis() - started
                 res.fold(
                     { list -> SourceTest(src.id, src.displayName, list.size, PriceChecker.filterListings(item, list).size, "${ms / 100 / 10.0}s") },
-                    { e -> SourceTest(src.id, src.displayName, null, 0, e.message ?: e.javaClass.simpleName) },
+                    { e -> SourceTest(src.id, src.displayName, null, 0, com.rinkstream.pricehawk.core.friendlyError(e)) },
                 )
             }
         }.awaitAll()

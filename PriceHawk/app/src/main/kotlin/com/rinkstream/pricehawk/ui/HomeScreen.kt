@@ -120,6 +120,7 @@ fun HomeScreen(vm: AppViewModel, onOpen: (String) -> Unit, onAdd: () -> Unit, on
             Spacer(Modifier.width(8.dp))
             Text("Watch an item", style = MaterialTheme.typography.labelLarge, color = P.c.paper)
         }
+        StatusBarScrim(Modifier.align(Alignment.TopCenter))
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
     }
 

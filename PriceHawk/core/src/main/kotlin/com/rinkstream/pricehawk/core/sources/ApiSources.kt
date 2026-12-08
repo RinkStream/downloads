@@ -37,10 +37,15 @@ class ShopifySource(private val domain: String, override val displayName: String
     private val base = "https://" + domain.removePrefix("https://").removePrefix("http://").trimEnd('/')
 
     override suspend fun search(query: String, ctx: SourceContext): List<Listing> {
-        val url = "$base/search/suggest.json?q=${query.urlEncode()}" +
-            "&resources%5Btype%5D=product&resources%5Blimit%5D=10&resources%5Boptions%5D%5Bunavailable_products%5D=last"
-        return parse(ctx.http.get(url, json = true))
+        val first = parse(ctx.http.get(url(query), json = true))
+        if (first.isNotEmpty()) return first
+        // Shopify's search wants every word in the title; retry with just the model number.
+        val model = Text.tokens(query).filter { t -> t.any(Char::isDigit) && t.any(Char::isLetter) }.maxByOrNull { it.length }
+        return if (model != null && model != query.trim().lowercase()) parse(ctx.http.get(url(model), json = true)) else first
     }
+
+    private fun url(q: String) = "$base/search/suggest.json?q=${q.urlEncode()}" +
+        "&resources%5Btype%5D=product&resources%5Blimit%5D=10&resources%5Boptions%5D%5Bunavailable_products%5D=last"
 
     fun parse(body: String): List<Listing> {
         val root = lenientJson.parseToJsonElement(body).jsonObject

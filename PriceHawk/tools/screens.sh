@@ -62,7 +62,7 @@ adb shell input keyevent 4; sleep 2
 adb shell cmd uimode night no; sleep 3
 
 tap "Settings"; sleep 2; shot 14-settings
-tap "Stores & sources"; sleep 2; shot 15-sources
+tap "Stores"; sleep 2; shot 15-sources
 tap "Test all stores"; sleep 50; shot 16-sources-test
 scroll; shot 17-sources-test2
 echo done
