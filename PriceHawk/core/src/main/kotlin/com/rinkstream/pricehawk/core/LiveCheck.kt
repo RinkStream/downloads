@@ -36,6 +36,12 @@ fun main(args: Array<String>) = runBlocking {
             }
         }
     }
+    if (System.getenv("DUMP_DIR") != null) {
+        for (sku in listOf("20136196", "17263628")) {
+            println("\n### bestbuy product $sku")
+            println(runCatching { http.get("https://www.bestbuy.ca/api/v2/json/product/$sku?lang=en-CA&currentRegion=ON", json = true) }.getOrElse { "ERROR ${it.message}" }.take(3000))
+        }
+    }
     // Save raw pages so parsers can be fixed when a store changes its site (CI uploads these).
     System.getenv("DUMP_DIR")?.let { dir ->
         val q = java.net.URLEncoder.encode(query, "UTF-8")
@@ -63,6 +69,9 @@ fun main(args: Array<String>) = runBlocking {
                 println("classes: " + classes.entries.sortedByDescending { it.value }.take(40).joinToString { "${it.key}=${it.value}" })
                 val links = doc.select("a[href]").map { it.attr("href") }.filter { it.length > 25 }.distinct()
                 println("links: " + links.take(25).joinToString("  "))
+                doc.selectFirst(".product-miniature")?.let { println("CARD: " + it.outerHtml().replace(Regex("\\s+"), " ").take(3500)) }
+                val i = text.indexOf("/Products/MX")
+                if (i >= 0) println("MX(${Regex("/Products/MX").findAll(text).count()}): " + text.substring((i - 2500).coerceAtLeast(0), (i + 1500).coerceAtMost(text.length)).replace(Regex("\\s+"), " "))
             }
         }
     }
