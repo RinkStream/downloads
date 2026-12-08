@@ -94,3 +94,38 @@ jobs:
           else
             gh release create pricehawk-preview PriceHawk.apk --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "PriceHawk preview (test build)" --notes "$notes" --prerelease --latest=false
           fi
+
+  # Review screenshots: drives the app on an emulator with live searches (branch builds only).
+  screens:
+    needs: build
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: PriceHawk-Android
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: cp apk/PriceHawk.apk . && bash PriceHawk/tools/screens.sh
+      - name: Publish screenshots
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls shots || exit 0
+          cd shots && zip -q ../PriceHawk-screens.zip *.png && cd ..
+          gh release view pricehawk-screens --repo "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create pricehawk-screens --repo "${{ github.repository }}" --prerelease --latest=false --title "PriceHawk screenshots (review)" --notes "Automated screenshots of the latest test build."
+          gh release upload pricehawk-screens PriceHawk-screens.zip --clobber --repo "${{ github.repository }}"
