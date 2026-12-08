@@ -43,6 +43,8 @@ data class Listing(
     val importFeesIncluded: Boolean = false,
     /** When this offer was last seen; older ones are kept for a while if the store fails to answer. */
     val seenAt: Long = 0,
+    /** Manufacturer model number, when the store publishes one; matched like the title. */
+    val modelNumber: String? = null,
 )
 
 /** Everything you would pay, in CAD, to have the item delivered to you. */

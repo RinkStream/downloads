@@ -214,23 +214,6 @@ class AmazonSource private constructor(
     }
 }
 
-/** Canada Computers & Electronics. */
-object CanadaComputersSource : PriceSource {
-    override val id = "canadacomputers"
-    override val displayName = "Canada Computers"
-    override val country = Country.CA
-    private const val BASE = "https://www.canadacomputers.com"
-    private val productHref = Regex("""canadacomputers\.com/en/[^?#]+/\d+/[^/?#]+\.html|^/en/[^?#]+/\d+/[^/?#]+\.html|product_info\.php\?.*item_id=\d+""")
-
-    override suspend fun search(query: String, ctx: SourceContext): List<Listing> {
-        val body = ctx.http.get("$BASE/en/search?s=${query.urlEncode()}")
-        checkNotBlocked(body, displayName)
-        return parse(body)
-    }
-
-    fun parse(body: String): List<Listing> = parseCards(body, BASE, productHref, this)
-}
-
 /** Memory Express. */
 object MemoryExpressSource : PriceSource {
     override val id = "memoryexpress"
@@ -245,7 +228,37 @@ object MemoryExpressSource : PriceSource {
         return parse(body)
     }
 
-    fun parse(body: String): List<Listing> = parseCards(body, BASE, productHref, this)
+    fun parse(body: String): List<Listing> {
+        val doc = Jsoup.parse(body, BASE)
+        val cards = doc.select(".c-shca-icon-item, .c-shca-list-item")
+        if (cards.isEmpty()) return parseCards(body, BASE, productHref, this)
+        return cards.mapNotNull { card ->
+            // The "$130 off" badge is not the price.
+            card.select("[class*=__sale]").remove()
+            val a = card.selectFirst("[class*=body-name] a[href], [class*=__name] a[href]")
+                ?: card.select("a[href]").firstOrNull { productHref.containsMatchIn(it.attr("href")) }
+                ?: return@mapNotNull null
+            val brand = card.selectFirst("[class*=name-brand] img[alt]")?.attr("alt").orEmpty()
+            val title = (brand + " " + a.text()).trim().ifEmpty { return@mapNotNull null }
+            val priceTexts = card.select("[class*=summary], [class*=price]").map { it.ownText() + " " + it.text() }
+            val prices = priceTexts.flatMap { Text.allPrices(it) }.ifEmpty { Text.allPrices(card.text()) }
+            val max = prices.maxOrNull() ?: return@mapNotNull null
+            // Lowest shown price (the sale price), ignoring small amounts like "save $50".
+            val price = prices.filter { it >= max * 0.5 }.min()
+            val text = card.text()
+            Listing(
+                sourceId = id,
+                retailer = displayName,
+                title = title,
+                url = absoluteUrl(BASE, a.attr("href"))!!.substringBefore('?'),
+                price = price,
+                currency = Currency.CAD,
+                shipsFrom = Country.CA,
+                stockStatus = Text.stockFromText(text),
+                imageUrl = card.selectFirst("img[data-lazy-src]")?.attr("data-lazy-src") ?: HtmlCards.image(card),
+            )
+        }
+    }
 }
 
 internal fun parseCards(body: String, base: String, productHref: Regex, source: PriceSource): List<Listing> {

@@ -102,7 +102,7 @@ fun EditItemScreen(
                 placeholder = { Text("e.g. Ninja ES601C or Intel Core i5-14600K") },
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
-            Hint("Include the model number. Results must contain every word you type (so 14600K won't match 14600KF).")
+            Hint("Include the model number: it must match exactly, so 14600K won't match 14600KF.")
 
             OutlinedTextField(
                 target, { target = it }, label = { Text("Alert me at or below (CAD, all-in) — optional") },

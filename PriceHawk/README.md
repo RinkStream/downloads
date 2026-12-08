@@ -26,7 +26,8 @@ and you can change the defaults in Settings.
 * **Best Buy Canada**: price plus units left online and in nearby stores (set your postal code)
 * **Newegg.ca / Newegg.com**: price, shipping and "only N left" counts
 * **Amazon.ca / Amazon.com**: Amazon sometimes blocks automated checks. When it does, the item page says so
-* **Canada Computers, Memory Express**
+* **Memory Express**
+* **Canada Computers**: its search loads with JavaScript, so add its product pages as links (below)
 * **Google Shopping (Canada & US)** via a free [SerpApi](https://serpapi.com) key. This adds Walmart,
   Costco, Staples, The Source, Visions, London Drugs and many more stores
 * **Any product page**: paste a link, or use *Share → PriceHawk* in your browser. This works on most
@@ -34,8 +35,10 @@ and you can change the defaults in Settings.
 
 ## Tips
 
-* Include the model number in the product name. Every word must appear in a result's title, so
-  `14600K` won't match `14600KF`, and `ES601C` won't match the US-only `ES601`.
+* Include the model number in the product name. Model numbers must match exactly, so `14600K`
+  won't match `14600KF`, and `ES601C` won't match the US-only `ES601`. Brand words are optional,
+  because stores often leave them out. For Best Buy, PriceHawk also checks the listed model number,
+  since its titles often omit it.
 * Tap ⋮ → *Not this product* on an offer to hide a wrong match.
 * By default, results far cheaper than the rest are dropped, because they're usually accessories.
 * Checks run in the background every 6 hours by default (Settings → Check every).

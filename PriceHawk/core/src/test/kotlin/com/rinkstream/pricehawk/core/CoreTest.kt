@@ -200,12 +200,12 @@ class ParserTest {
 
     @Test fun genericCards() {
         val html = """<ul>
-            <li><div class="c-shca-icon-item"><a href="/Products/MX00126789"><img src="https://x/a.jpg" alt="Intel Core i5-14600K Processor"></a>
+            <li><div class="card"><a href="/Products/MX00126789"><img src="https://x/a.jpg" alt="Intel Core i5-14600K Processor"></a>
               <div class="c-shca-icon-item__body-name"><a href="/Products/MX00126789">Intel Core i5-14600K Processor, 3.5GHz</a></div>
               <div class="c-shca-icon-item__summary-list"><span>$299.99</span></div><div>In Stock</div></div></li>
             <li><div><a href="/Products/MX00126790">AMD Ryzen 7 7700X</a><span class="price">$349.99</span> Out of Stock</div></li>
           </ul>"""
-        val ls = MemoryExpressSource.parse(html)
+        val ls = com.rinkstream.pricehawk.core.sources.parseCards(html, "https://www.memoryexpress.com", Regex("/Products/MX"), MemoryExpressSource)
         assertEquals(2, ls.size)
         assertEquals(299.99, ls[0].price)
         assertEquals("Intel Core i5-14600K Processor, 3.5GHz", ls[0].title)
@@ -232,5 +232,43 @@ class ParserTest {
         val l = GoogleShoppingSource.CA.parse(body).single()
         assertEquals("Costco", l.retailer)
         assertEquals(0.0, l.shippingCost)
+    }
+}
+
+class MatchingRulesTest {
+    @Test fun brandOptionalWhenModelPresent() {
+        val m = TitleMatcher(TrackedItem(id = "1", query = "Intel Core i5-14600K"))
+        assertTrue(m.matches("Core™ i5-14600K Processor w/ 14 (6P+8E) Cores"))
+        assertFalse(m.matches("Core i5-14600KF Processor"))
+    }
+
+    @Test fun modelNumberField() {
+        val m = TitleMatcher(TrackedItem(id = "1", query = "Ninja ES601C"))
+        assertTrue(m.matches("Ninja Luxe Café Premier Series 3-in-1 Espresso Machine", "ES601C"))
+        assertFalse(m.matches("Ninja Luxe Café Premier Series 3-in-1 Espresso Machine", "ES501C"))
+        val cpu = TitleMatcher(TrackedItem(id = "1", query = "Intel 14600K"))
+        assertTrue(cpu.matches("Intel Processor", "BX8071514600K"))
+        assertFalse(cpu.matches("Intel Processor", "BX8071514600KF"))
+    }
+
+    @Test fun explicitWordsAreStrict() {
+        val m = TitleMatcher(TrackedItem(id = "1", query = "x", matchWords = listOf("Intel", "14600K")))
+        assertFalse(m.matches("Core i5-14600K"))
+    }
+}
+
+class MemoryExpressTest {
+    @Test fun realCardLayout() {
+        val html = """<div class="c-shca-container"><div class="c-shca-icon-item c-shca-icon-item--has-sale">
+          <div class="c-shca-icon-item__sale"><a class="c-shca-icon-item__sale-star" href="/Products/MX00127136"><span>$130</span><small>off</small></a></div>
+          <div class="c-shca-icon-item__body"><div class="c-shca-icon-item__body-image"><a href="/Products/MX00127136"><img data-lazy-src="https://media.memoryexpress.com/Images/Products/MX00127136/0" alt="Product Image"/></a></div>
+          <div class="c-shca-icon-item__body-details"><div class="c-shca-icon-item__body-ref"><span title="735858546881">MX00127136</span></div>
+          <div class="c-shca-icon-item__body-name"><a href="/Products/MX00127136"><span class="c-shca-icon-item__body-name-brand"><img src="x" alt="Intel" title="Intel" /></span> Core™ i5-14600K Processor w/ 14 (6P+8E) Cores / 20 Threads, up to 5.3 GHz </a></div></div></div>
+          <div class="c-shca-icon-item__summary"><div class="c-shca-icon-item__summary-list"><span>Reg: $429.99</span></div>
+          <div class="c-shca-icon-item__summary-prices"><span>$299.99</span></div></div></div></div>"""
+        val l = MemoryExpressSource.parse(html).single()
+        assertEquals(299.99, l.price)
+        assertEquals("https://www.memoryexpress.com/Products/MX00127136", l.url)
+        assertTrue(TitleMatcher(TrackedItem(id = "1", query = "Intel Core i5-14600K")).matches(l))
     }
 }

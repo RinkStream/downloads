@@ -120,7 +120,7 @@ class PriceChecker(
             val hidden = item.hiddenUrls.toSet()
             var kept = listings.filter { l ->
                 l.url !in hidden && l.price > 0 &&
-                    (l.sourceId == ProductPageSource.ID || matcher.matches(l.title))
+                    (l.sourceId == ProductPageSource.ID || matcher.matches(l))
             }
             if (item.ignoreOutliers && kept.size >= 3) {
                 val prices = kept.map { it.price }.sorted()

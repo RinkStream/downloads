@@ -1,5 +1,6 @@
 package com.rinkstream.pricehawk.core
 
+import com.rinkstream.pricehawk.core.model.Listing
 import com.rinkstream.pricehawk.core.model.StockStatus
 import com.rinkstream.pricehawk.core.model.TrackedItem
 import java.text.Normalizer
@@ -45,22 +46,41 @@ object Text {
         stripAccents(s).lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
 }
 
-/** Decides whether a result title is the product being tracked. */
+/**
+ * Decides whether a result is the product being tracked.
+ * Words with digits (model numbers like 14600K, ES601C, i5) must all appear. Plain words (brand,
+ * product line) only need to half-appear, since stores often drop the brand or show it as a logo.
+ * Words typed in "required words" must all appear.
+ */
 class TitleMatcher(item: TrackedItem) {
+    private val strict = item.matchWords.isNotEmpty()
     private val required: List<String> = run {
         val words = item.matchWords.ifEmpty { listOf(item.query) }
         words.flatMap { Text.tokens(it) }.filter { it.length > 1 || it.any(Char::isDigit) }.distinct()
     }
+    private val models = required.filter { t -> t.any(Char::isDigit) }
+    private val plain = required - models.toSet()
     private val excluded: List<List<String>> = item.excludeWords.map { Text.tokens(it) }.filter { it.isNotEmpty() }
 
-    fun matches(title: String): Boolean {
-        val toks = Text.tokens(title)
-        if (toks.isEmpty()) return false
+    /** Model-number words of the query, for stores that can look a model number up. */
+    val modelTokens: List<String> get() = models
+
+    fun matches(listing: Listing): Boolean = matches(listing.title, listing.modelNumber)
+
+    fun matches(title: String, modelNumber: String? = null): Boolean {
+        val titleToks = Text.tokens(title)
+        if (titleToks.isEmpty()) return false
+        if (excluded.any { phrase -> containsPhrase(titleToks, phrase) }) return false
+        val modelToks = Text.tokens(modelNumber.orEmpty())
+        val toks = titleToks + modelToks
         // Also accept a model number split in two, like "ES 601C" for "ES601C".
         val set = HashSet<String>(toks)
         for (i in 0 until toks.size - 1) set += toks[i] + toks[i + 1]
-        if (!required.all { it in set }) return false
-        return excluded.none { phrase -> containsPhrase(toks, phrase) }
+        // Part numbers often prefix the model: BX8071514600K is the 14600K.
+        for (m in models) if (m.length >= 4 && modelToks.any { it.endsWith(m) }) set += m
+        if (strict || models.isEmpty()) return required.all { it in set }
+        if (!models.all { it in set }) return false
+        return plain.count { it in set } * 2 >= plain.size
     }
 
     private fun containsPhrase(toks: List<String>, phrase: List<String>): Boolean {

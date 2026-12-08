@@ -22,7 +22,6 @@ object Sources {
         BestBuyCaSource,
         NeweggSource.CA,
         AmazonSource.CA,
-        CanadaComputersSource,
         MemoryExpressSource,
         GoogleShoppingSource.CA,
         AmazonSource.US,

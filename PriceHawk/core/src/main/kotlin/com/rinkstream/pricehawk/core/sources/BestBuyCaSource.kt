@@ -1,9 +1,13 @@
 package com.rinkstream.pricehawk.core.sources
 
+import com.rinkstream.pricehawk.core.Text
 import com.rinkstream.pricehawk.core.model.Country
 import com.rinkstream.pricehawk.core.model.Currency
 import com.rinkstream.pricehawk.core.model.Listing
 import com.rinkstream.pricehawk.core.model.StockStatus
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -26,7 +30,7 @@ object BestBuyCaSource : PriceSource {
         val url = "$BASE/api/v2/json/search?lang=en-CA&page=1&pageSize=24&sortBy=relevance&sortDir=desc" +
             "&currentRegion=$region&query=${query.urlEncode()}"
         val body = ctx.http.get(url, headers = mapOf("Referer" to "$BASE/en-ca"), json = true)
-        val listings = parseSearch(body)
+        val listings = withModelNumbers(parseSearch(body), query, ctx)
         if (listings.isEmpty()) return listings
         val stock = runCatching { availability(listings.map { skuOf(it) }, ctx) }.getOrDefault(emptyMap())
         return listings.map { l ->
@@ -34,6 +38,32 @@ object BestBuyCaSource : PriceSource {
             l.copy(stockStatus = s.status, stockCount = s.count, stockNote = s.note)
         }
     }
+
+    /**
+     * Search results don't carry model numbers and titles often leave them out
+     * ("Ninja Luxe Café Premier Series" is the ES601C), so look them up for results
+     * whose title lacks the model number being searched for.
+     */
+    private suspend fun withModelNumbers(listings: List<Listing>, query: String, ctx: SourceContext): List<Listing> {
+        val models = Text.tokens(query).filter { t -> t.any(Char::isDigit) && t.any(Char::isLetter) && t.length >= 4 }
+        if (models.isEmpty()) return listings
+        val lookups = listings.filter { l -> Text.tokens(l.title).let { toks -> models.any { it !in toks } } }.take(MAX_LOOKUPS)
+        val found = coroutineScope {
+            lookups.map { l ->
+                async {
+                    val sku = skuOf(l)
+                    sku to runCatching {
+                        val body = ctx.http.get("$BASE/api/v2/json/product/$sku?lang=en-CA&currentRegion=${ctx.settings.province.name}",
+                            headers = mapOf("Referer" to "$BASE/en-ca"), json = true)
+                        json.parseToJsonElement(body).jsonObject.str("modelNumber")
+                    }.getOrNull()
+                }
+            }.awaitAll().toMap()
+        }
+        return listings.map { l -> found[skuOf(l)]?.let { l.copy(modelNumber = it) } ?: l }
+    }
+
+    private const val MAX_LOOKUPS = 10
 
     private fun skuOf(l: Listing): String = l.url.substringAfterLast('/').substringBefore('?').substringBefore('.')
 
