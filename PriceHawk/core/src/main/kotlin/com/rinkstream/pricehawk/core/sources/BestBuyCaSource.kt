@@ -26,11 +26,7 @@ object BestBuyCaSource : PriceSource {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     override suspend fun search(query: String, ctx: SourceContext): List<Listing> {
-        val region = ctx.settings.province.name
-        val url = "$BASE/api/v2/json/search?lang=en-CA&page=1&pageSize=24&sortBy=relevance&sortDir=desc" +
-            "&currentRegion=$region&query=${query.urlEncode()}"
-        val body = ctx.http.get(url, headers = mapOf("Referer" to "$BASE/en-ca"), json = true)
-        val listings = withModelNumbers(parseSearch(body), query, ctx)
+        val listings = withModelNumbers(quickSearch(query, ctx, 24), query, ctx)
         if (listings.isEmpty()) return listings
         val stock = runCatching { availability(listings.map { skuOf(it) }, ctx) }.getOrDefault(emptyMap())
         return listings.map { l ->
@@ -38,6 +34,20 @@ object BestBuyCaSource : PriceSource {
             l.copy(stockStatus = s.status, stockCount = s.count, stockNote = s.note)
         }
     }
+
+    /** Search results only: no stock or model numbers. Fast enough for search-as-you-type. */
+    suspend fun quickSearch(query: String, ctx: SourceContext, size: Int = 12): List<Listing> {
+        val url = "$BASE/api/v2/json/search?lang=en-CA&page=1&pageSize=$size&sortBy=relevance&sortDir=desc" +
+            "&currentRegion=${ctx.settings.province.name}&query=${query.urlEncode()}"
+        return parseSearch(ctx.http.get(url, headers = mapOf("Referer" to "$BASE/en-ca"), json = true))
+    }
+
+    /** The manufacturer's model number for a Best Buy listing, from its product page data. */
+    suspend fun modelNumber(l: Listing, ctx: SourceContext): String? = runCatching {
+        val body = ctx.http.get("$BASE/api/v2/json/product/${skuOf(l)}?lang=en-CA&currentRegion=${ctx.settings.province.name}",
+            headers = mapOf("Referer" to "$BASE/en-ca"), json = true)
+        json.parseToJsonElement(body).jsonObject.str("modelNumber")
+    }.getOrNull()
 
     /**
      * Search results don't carry model numbers and titles often leave them out
@@ -50,14 +60,7 @@ object BestBuyCaSource : PriceSource {
         val lookups = listings.filter { l -> Text.tokens(l.title).let { toks -> models.any { it !in toks } } }.take(MAX_LOOKUPS)
         val found = coroutineScope {
             lookups.map { l ->
-                async {
-                    val sku = skuOf(l)
-                    sku to runCatching {
-                        val body = ctx.http.get("$BASE/api/v2/json/product/$sku?lang=en-CA&currentRegion=${ctx.settings.province.name}",
-                            headers = mapOf("Referer" to "$BASE/en-ca"), json = true)
-                        json.parseToJsonElement(body).jsonObject.str("modelNumber")
-                    }.getOrNull()
-                }
+                async { skuOf(l) to modelNumber(l, ctx) }
             }.awaitAll().toMap()
         }
         return listings.map { l -> found[skuOf(l)]?.let { l.copy(modelNumber = it) } ?: l }

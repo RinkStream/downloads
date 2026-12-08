@@ -61,6 +61,7 @@ class TitleMatcher(item: TrackedItem) {
     private val models = required.filter { t -> t.any(Char::isDigit) }
     private val plain = required - models.toSet()
     private val excluded: List<List<String>> = item.excludeWords.map { Text.tokens(it) }.filter { it.isNotEmpty() }
+    private val queryToks: Set<String> = (Text.tokens(item.query) + item.matchWords.flatMap { Text.tokens(it) }).toSet()
 
     /** Model-number words of the query, for stores that can look a model number up. */
     val modelTokens: List<String> get() = models
@@ -71,6 +72,7 @@ class TitleMatcher(item: TrackedItem) {
         val titleToks = Text.tokens(title)
         if (titleToks.isEmpty()) return false
         if (excluded.any { phrase -> containsPhrase(titleToks, phrase) }) return false
+        if (Accessories.looksLikeAccessory(titleToks, queryToks)) return false
         val modelToks = Text.tokens(modelNumber.orEmpty())
         val toks = titleToks + modelToks
         // Also accept a model number split in two, like "ES 601C" for "ES601C".
@@ -78,6 +80,10 @@ class TitleMatcher(item: TrackedItem) {
         for (i in 0 until toks.size - 1) set += toks[i] + toks[i + 1]
         // Part numbers often prefix the model: BX8071514600K is the 14600K.
         for (m in models) if (m.length >= 4 && modelToks.any { it.endsWith(m) }) set += m
+        // A model typed without its suffix ("ES601") also matches regional variants ("ES601C", "ES601CB").
+        // One typed with a letter at the end stays exact, so 14600K never matches 14600KF.
+        for (m in models) if (m.length >= 4 && m.last().isDigit() &&
+            set.any { it.length in (m.length + 1)..(m.length + 2) && it.startsWith(m) && it.drop(m.length).all(Char::isLetter) }) set += m
         if (strict || models.isEmpty()) return required.all { it in set }
         if (!models.all { it in set }) return false
         return plain.count { it in set } * 2 >= plain.size
@@ -88,6 +94,37 @@ class TitleMatcher(item: TrackedItem) {
         for (i in 0..toks.size - phrase.size) {
             if (phrase.indices.all { toks[i + it] == phrase[it] }) return true
         }
+        return false
+    }
+}
+
+/**
+ * Spots add-ons sold for a product ("Milk pitcher for Ninja ES601", "ES601 accessories kit") so a
+ * search for the product itself doesn't pick them up. A word the user typed is never treated as a
+ * sign of an accessory, so searching "ES601 tamper" still finds tampers.
+ */
+object Accessories {
+    /** Words that on their own mean the listing is not the product. */
+    private val STRONG = setOf(
+        "accessory", "accessories", "replacement", "replacements", "compatible", "fits", "spare", "spares",
+        "parts", "attachment", "attachments", "refill", "refills", "decal", "decals", "sticker", "stickers",
+        "skin", "skins", "dustcover", "descaler", "descaling",
+    )
+
+    /** Words that mean an accessory when the title says it is "for" something. */
+    private val WEAK = setOf(
+        "case", "cover", "covers", "filter", "filters", "gasket", "seal", "seals", "tamper", "pitcher", "jug",
+        "carafe", "mat", "mats", "protector", "cleaning", "cleaner", "tablets", "pods", "holder", "mount",
+        "bracket", "charger", "cable", "adapter", "brush", "basket", "portafilter", "lid", "bag", "pouch",
+        "sleeve", "shield", "kit", "organizer", "tray", "rack", "hose", "nozzle", "blade", "blades", "knob", "strap",
+    )
+    private val FOR = setOf("for", "fit", "with")
+
+    fun looksLikeAccessory(titleToks: List<String>, queryToks: Set<String>): Boolean {
+        if (titleToks.any { it in STRONG && it !in queryToks }) return true
+        // "<weak word> ... for <product>": the accessory word comes before "for".
+        val forAt = titleToks.indexOfFirst { it in FOR && it != "with" }
+        if (forAt > 0 && titleToks.subList(0, forAt).any { it in WEAK && it !in queryToks }) return true
         return false
     }
 }

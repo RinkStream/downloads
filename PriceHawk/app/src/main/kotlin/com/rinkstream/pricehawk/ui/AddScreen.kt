@@ -58,6 +58,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rinkstream.pricehawk.core.model.DutyCategory
 import com.rinkstream.pricehawk.core.model.TrackedItem
+import com.rinkstream.pricehawk.core.Suggestion
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -71,6 +73,10 @@ fun AddScreen(vm: AppViewModel, sharedUrl: String?, onClose: () -> Unit, onSaved
     var result by remember { mutableStateOf<TrackedItem?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var unchecked by remember { mutableStateOf(setOf<String>()) }
+    var suggestions by remember { mutableStateOf<List<Suggestion>>(emptyList()) }
+    var suggesting by remember { mutableStateOf(false) }
+    // The text that was last searched or picked; suggestions stay away until it changes.
+    var settled by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -84,6 +90,8 @@ fun AddScreen(vm: AppViewModel, sharedUrl: String?, onClose: () -> Unit, onSaved
     fun search() {
         if (query.isBlank()) return
         keyboard?.hide()
+        settled = query
+        suggestions = emptyList()
         searching = true
         error = null
         unchecked = emptySet()
@@ -97,6 +105,20 @@ fun AddScreen(vm: AppViewModel, sharedUrl: String?, onClose: () -> Unit, onSaved
 
     LaunchedEffect(Unit) { focus.requestFocus() }
 
+    // Search as you type: wait for a pause, then ask the fast stores.
+    LaunchedEffect(query) {
+        val text = query.trim()
+        if (text.length < 3 || query == settled) {
+            suggestions = emptyList(); suggesting = false
+            return@LaunchedEffect
+        }
+        delay(450)
+        suggesting = true
+        val found = runCatching { vm.repo.suggest(text) }.getOrDefault(emptyList())
+        if (query.trim() == text) suggestions = found
+        suggesting = false
+    }
+
     Box(Modifier.fillMaxSize().background(P.c.paper)) {
         LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(bottom = 140.dp)) {
             item {
@@ -108,7 +130,7 @@ fun AddScreen(vm: AppViewModel, sharedUrl: String?, onClose: () -> Unit, onSaved
                     Spacer(Modifier.height(20.dp))
                     BasicTextField(
                         value = query,
-                        onValueChange = { query = it },
+                        onValueChange = { if (it != query) { query = it; if (it != settled) result = null } },
                         singleLine = true,
                         textStyle = MaterialTheme.typography.titleLarge.copy(color = P.c.ink),
                         cursorBrush = SolidColor(P.c.accent),
@@ -121,7 +143,11 @@ fun AddScreen(vm: AppViewModel, sharedUrl: String?, onClose: () -> Unit, onSaved
                                     if (query.isEmpty()) Text("Ninja ES601C", style = MaterialTheme.typography.titleLarge, color = P.c.muted.copy(alpha = 0.6f))
                                     inner()
                                 }
-                                Box(Modifier.fillMaxWidth().height(2.dp).background(if (query.isEmpty()) P.c.hairline else P.c.ink))
+                                Box(Modifier.fillMaxWidth().height(2.dp).background(if (query.isEmpty()) P.c.hairline else P.c.ink)) {
+                                    if (suggesting) androidx.compose.material3.LinearProgressIndicator(
+                                        Modifier.fillMaxSize(), color = P.c.accent, trackColor = P.c.ink,
+                                    )
+                                }
                             }
                         },
                     )
@@ -130,6 +156,22 @@ fun AddScreen(vm: AppViewModel, sharedUrl: String?, onClose: () -> Unit, onSaved
                         "Use the model number. It has to match exactly, so 14600K won't pick up 14600KF.",
                         style = MaterialTheme.typography.bodySmall, color = P.c.muted,
                     )
+                    if (suggestions.isNotEmpty()) {
+                        Spacer(Modifier.height(14.dp))
+                        Overline("Pick a product")
+                        Spacer(Modifier.height(4.dp))
+                        suggestions.forEach { sg ->
+                            SuggestionRow(sg) {
+                                query = sg.query
+                                search()
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Or keep typing and tap Search stores to look everywhere.",
+                            style = MaterialTheme.typography.bodySmall, color = P.c.muted,
+                        )
+                    }
                     sharedUrl?.let {
                         Spacer(Modifier.height(12.dp))
                         Tag("Also watching the page you shared")
@@ -293,4 +335,24 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp),
     )
+}
+
+@Composable
+private fun SuggestionRow(s: Suggestion, onPick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onPick).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ProductImage(s.imageUrl, s.store, Modifier.size(48.dp), maxPx = 160, corner = 10.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(s.title, style = MaterialTheme.typography.bodyMedium, color = P.c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(s.model, s.store).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = P.c.muted, maxLines = 1,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text("Pick", style = MaterialTheme.typography.labelLarge, color = P.c.accent)
+    }
 }

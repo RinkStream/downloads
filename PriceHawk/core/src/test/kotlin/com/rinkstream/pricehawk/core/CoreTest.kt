@@ -102,6 +102,19 @@ class MatchingTest {
         assertFalse(m.matches("Ninja Luxe Café ES601 (US)"))
     }
 
+    @Test fun accessoriesAreNotTheProduct() {
+        val m = TitleMatcher(TrackedItem(id = "1", query = "Ninja ES601"))
+        assertFalse(m.matches("Ninja ES601 Accessories Kit"))
+        assertFalse(m.matches("Milk Frothing Pitcher for Ninja ES601 Espresso Machine"))
+        assertFalse(m.matches("Descaler tablets for Ninja Luxe Café ES601"))
+        assertFalse(m.matches("Ninja ES601 Spare Parts"))
+        assertTrue(m.matches("Ninja Luxe Café ES601 Espresso Machine with Milk Frother"))
+        assertTrue(m.matches("Ninja Luxe Café Premier Series ES601C"))
+        assertTrue(TitleMatcher(TrackedItem(id = "1", query = "Ninja ES601 tamper")).matches("Tamper for Ninja ES601"))
+        assertFalse(TitleMatcher(TrackedItem(id = "1", query = "Intel 14600K")).matches("Intel Core i5-14600KF"))
+        assertFalse(TitleMatcher(TrackedItem(id = "1", query = "Intel 14600")).matches("Intel Core i5-146000"))
+    }
+
     @Test fun excludeWords() {
         val m = TitleMatcher(TrackedItem(id = "1", query = "Ninja ES601C"))
         assertFalse(m.matches("Ninja ES601C Espresso Machine (Refurbished)"))
@@ -336,5 +349,28 @@ class HistoryTest {
         assertEquals(2, ev.size)
         assertEquals(100.0, ev[0].from)
         assertEquals(90.0, ev[0].to)
+    }
+}
+
+class SuggestionsTest {
+    private fun l(title: String, model: String? = null) =
+        com.rinkstream.pricehawk.core.model.Listing("t", "Best Buy", title, "u/$title", 10.0,
+            com.rinkstream.pricehawk.core.model.Currency.CAD, com.rinkstream.pricehawk.core.model.Country.CA, modelNumber = model)
+
+    @Test fun ranksAndDropsAccessories() {
+        val typed = Text.tokens("ninja es60")
+        val r = Suggestions.rank(listOf(
+            l("Ninja ES601 Accessories Kit"),
+            l("Ninja Luxe Café Premier Series Espresso Machine", "ES601C"),
+            l("Toaster"),
+        ), typed)
+        kotlin.test.assertEquals(listOf("Ninja Luxe Café Premier Series Espresso Machine"), r.map { it.title })
+    }
+
+    @Test fun queryIsBrandAndModel() {
+        kotlin.test.assertEquals("Ninja ES601C", Suggestion("Ninja Luxe Café Premier Series", "ES601C", null, null, "Best Buy").query)
+        kotlin.test.assertEquals("ES601C", Suggestions.modelIn("Ninja Luxe Café ES601C Espresso", Text.tokens("ninja es601")))
+        val title = "Intel Core i5-14600K Desktop Processor"
+        kotlin.test.assertEquals("Intel i5-14600K", Suggestion(title, Suggestions.modelIn(title, Text.tokens("intel 14600")), null, null, "x").query)
     }
 }

@@ -34,7 +34,8 @@ shot 01-empty
 
 # Item 1 via the add screen.
 tap "Watch an item"; sleep 2
-type_text "Ninja ES601C"; adb shell input keyevent 66
+type_text "Ninja ES601"; sleep 12; shot 02a-add-suggestions
+type_text "C"; adb shell input keyevent 66
 sleep 50; shot 02-add-results
 scroll; shot 03-add-target
 tap "Watch Ninja"; sleep 45

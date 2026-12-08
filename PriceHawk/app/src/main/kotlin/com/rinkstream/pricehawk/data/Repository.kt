@@ -130,6 +130,10 @@ class Repository private constructor(private val context: Context) {
     suspend fun preview(item: TrackedItem): TrackedItem =
         checker.check(item.copy(id = "preview", history = emptyList()), _state.value.settings, usdCad()).item
 
+    /** Products to pick from while typing in the Add screen. */
+    suspend fun suggest(text: String): List<com.rinkstream.pricehawk.core.Suggestion> =
+        com.rinkstream.pricehawk.core.Suggestions.suggest(text, SourceContext(http, _state.value.settings))
+
     /** Runs a search on each source separately, to show which stores answer from this phone. */
     suspend fun testSources(query: String): List<SourceTest> = coroutineScope {
         val settings = _state.value.settings
