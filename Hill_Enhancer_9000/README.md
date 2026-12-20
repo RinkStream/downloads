@@ -11,7 +11,7 @@ and smoother, and saves them as modern HD MP4 files that play everywhere
 
 ## ⬇️ Download
 
-**[Download Hill Enhancer 9000 for Windows](https://github.com/RinkStream/downloads/releases/latest/download/Hill-Enhancer-9000-Windows.zip)**
+**[Download Hill Enhancer 9000 for Windows](https://github.com/RinkStream/downloads/releases/download/hill-enhancer/Hill-Enhancer-9000-Windows.zip)**
 
 Unzip it anywhere, then double-click **`Hill Enhancer 9000.exe`**. Nothing else needs to be installed.
 If Windows says *"Windows protected your PC"*, click **More info**, then **Run anyway**. This appears because the
